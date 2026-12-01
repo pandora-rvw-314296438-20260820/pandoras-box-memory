@@ -5,7 +5,13 @@ on:
   pull_request:
     paths:
       - 'app/api/projectos/memory/evidence-candidates/**'
+      - 'app/api/pandora/memory/search/**'
       - 'supabase/functions/pandora-projectos-bridge/**'
+      - 'supabase/functions/pandora-memory-bridge/**'
+      - 'supabase/functions/pandora-memory-search/**'
+      - 'ops/memory-cutover/tokyo/functions/pandora-memory-evidence/**'
+      - 'ops/memory-cutover/tokyo/functions/pandora-memory-search/**'
+      - 'tests/memory-proposed-readback.test.mjs'
       - 'recovery/evidence/memory-evidence-intake-activation-release-manifest.md'
       - 'scripts/check_memory_evidence_intake.mjs'
       - 'scripts/check_memory_evidence_activation.mjs'
@@ -16,7 +22,13 @@ on:
       - main
     paths:
       - 'app/api/projectos/memory/evidence-candidates/**'
+      - 'app/api/pandora/memory/search/**'
       - 'supabase/functions/pandora-projectos-bridge/**'
+      - 'supabase/functions/pandora-memory-bridge/**'
+      - 'supabase/functions/pandora-memory-search/**'
+      - 'ops/memory-cutover/tokyo/functions/pandora-memory-evidence/**'
+      - 'ops/memory-cutover/tokyo/functions/pandora-memory-search/**'
+      - 'tests/memory-proposed-readback.test.mjs'
       - 'recovery/evidence/memory-evidence-intake-activation-release-manifest.md'
       - 'scripts/check_memory_evidence_intake.mjs'
       - 'scripts/check_memory_evidence_activation.mjs'
@@ -63,6 +75,9 @@ jobs:
 
       - name: Exercise evidence intake behavior
         run: node scripts/test_memory_evidence_intake_behavior.mjs
+
+      - name: Exercise proposed evidence isolation and default exclusion
+        run: node --test tests/memory-proposed-readback.test.mjs
 
       - name: Reject literal secrets
         run: bash scripts/check_no_literal_secrets.sh
