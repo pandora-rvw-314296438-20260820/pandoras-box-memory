@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "observedDate": "2026-12-01",
+  "recordType": "candidate_repair_evidence",
+  "proofStage": "tested",
+  "releaseAuthority": false,
+  "canonicalPromotion": false,
+  "repository": "pandora-rvw-314296438-20260820/pandoras-box-memory",
+  "memoryBaseSha": "f2be158b5456af5a49d677864b6a3ca86979cafc",
+  "sourceCandidateBeforeEvidenceSha": "4bbcd0b221c72c50d910ae504bbf904eb24b2879",
+  "branch": "fix/pandora-memory-proxy-budget-20261201",
+  "problem": "The active Memory proxy and Gateway read client each used an eight-second deadline. A valid proposed-record search returned HTTP 200 from the Edge function in 7,927 ms, leaving little room for transport and proxy processing.",
+  "diagnosisLimit": "The backend data and HTTP 200 were verified. The precise production client timeout was not logged; the nested deadline race is demonstrated by source inspection and a deterministic regression, not asserted as a logged production cause.",
+  "repair": {
+    "path": "lib/services/pandora-memory-bridge-client.ts",
+    "previousTotalBudgetMs": 8000,
+    "candidateTotalBudgetMs": 15000,
+    "intendedCompanionGatewayReadBudgetMs": 20000,
+    "scope": "All attempts in the active Pandora proxy share one total deadline. The separate legacy ProjectOS proxy is unchanged."
+  },
+  "sourceFiles": [
+    {
+      "path": "lib/services/pandora-memory-bridge-client.ts",
+      "sha256": "f33934226c1d0f87ac23cd98f2e6f5a066216c8e414bbb079735b1fe317cf18c"
+    },
+    {
+      "path": "tests/memory-proposed-readback.test.mjs",
+      "sha256": "5e5f2fb37135248c082975deffc7a9bc0d18abfed7a13093bfc66fa7a848a3c7"
+    },
+    {
+      "path": ".github/workflows/memory-evidence-intake.yml",
+      "sha256": "91bba5ffd9e680e3d6806c47076094c47889887c7d82b91c952e7c5b858546ca"
+    }
+  ],
+  "localVerification": {
+    "command": "node --test tests/memory-proposed-readback.test.mjs",
+    "passed": 14,
+    "failed": 0,
+    "regressions": [
+      "A valid proposed read at 8,227 ms fails with the former eight-second budget and succeeds with the candidate budget.",
+      "A stalled read aborts at the single 15,000 ms total deadline.",
+      "Read retries share the total deadline instead of resetting it.",
+      "Native and compatibility evidence writes remain single-attempt.",
+      "Delayed responses retain the response byte cap, pinned target, OIDC header and redirect/cache controls."
+    ],
+    "additionalPassedCommands": [
+      "node scripts/verify_projectos_bridge_url_contract.mjs",
+      "git diff --check"
+    ]
+  },
+  "ciCoverage": "The existing Memory evidence intake workflow runs the expanded proposed-readback suite. Both its pull-request and main-push path filters now include the active proxy source; no existing gate is weakened.",
+  "unchangedBoundaries": [
+    "Three-attempt read ceiling, bounded backoff and request/abort wiring.",
+    "500,000-byte response cap, Tokyo target pinning and workload authentication.",
+    "Candidate-write idempotency, review requirements and no automatic write retry.",
+    "Database statement, lock and connection budgets; no schema, grant or Edge Function changes."
+  ],
+  "remainingReleaseEvidence": [
+    "Independent review of the candidate including this evidence co-change.",
+    "Required checks on the final published head and protected-branch merge.",
+    "Exact-source Memory Vercel deployment and coordinated Gateway deadline deployment.",
+    "Authenticated proposed-read and default-exclusion production verification."
+  ]
+}
