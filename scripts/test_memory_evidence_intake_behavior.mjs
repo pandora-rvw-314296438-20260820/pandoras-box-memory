@@ -4,15 +4,24 @@ import vm from "node:vm";
 import ts from "typescript";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-const mode=process.env.PANDORA_TOKYO_EVIDENCE_TEST;
-const principalKey=mode?"pandora-mcpmaster-production":"projectos-mcpmaster-production";
+const requestedMode = process.env.PANDORA_EVIDENCE_TEST_VARIANT || process.env.PANDORA_TOKYO_EVIDENCE_TEST;
+const mode = requestedMode || "original-compat";
+const variants = {
+  "original-compat": "supabase/functions/pandora-projectos-bridge/index.ts",
+  "original-native": "supabase/functions/pandora-memory-bridge/index.ts",
+  native: "ops/memory-cutover/tokyo/functions/pandora-memory-evidence/evidence-intake.ts",
+  compat: "ops/memory-cutover/tokyo/functions/pandora-memory-evidence/compat-evidence-intake.ts",
+};
+assert.ok(Object.hasOwn(variants, mode), `unknown evidence test variant: ${mode}`);
+const isTokyo = mode === "native" || mode === "compat";
+const principalKey = mode === "original-compat" ? "projectos-mcpmaster-production" : "pandora-mcpmaster-production";
 
 const bridge = fs.readFileSync(
-  mode?`ops/memory-cutover/tokyo/functions/pandora-memory-evidence/${mode==="compat"?"compat-evidence-intake.ts":"evidence-intake.ts"}`:"supabase/functions/pandora-projectos-bridge/index.ts",
+  variants[mode],
   "utf8",
 );
 const helperStart = bridge.indexOf("const EVIDENCE_PROOF_STAGES");
-const helperEnd = mode?bridge.length:bridge.indexOf("\nDeno.serve(", helperStart);
+const helperEnd = isTokyo ? bridge.length : bridge.indexOf("\nDeno.serve(", helperStart);
 assert.ok(helperStart >= 0 && helperEnd > helperStart, "evidence helper not found");
 
 const helper = bridge.slice(helperStart, helperEnd).replace("export const submitEvidenceCandidate", "const submitEvidenceCandidate");
@@ -106,6 +115,29 @@ function validBody(projectKey = "mcpmaster-pandoras-box", overrides = {}) {
     idempotency_key: `projectos-evidence:${SHA40}`,
     ...overrides,
   };
+}
+
+function ownerInstructionBody(overrides = {}) {
+  return validBody(undefined, {
+    title: "Memory connector instruction",
+    summary: "The owner selected Pandora Connect for memory.",
+    proof_stage: "documented",
+    evidence_kind: "owner_instruction",
+    claim: "Use Pandora Connect to retrieve and save significant memory.",
+    evidence_refs: [{ type: "user_instruction", ref: "conversation:memory-connector-selection" }],
+    provenance: {
+      source_type: "user_instruction",
+      source_locator: "conversation:memory-connector-selection",
+      observed_at: "2026-12-01T03:30:00Z",
+    },
+    idempotency_key: "owner-memory-connector-pandora-connect-20261201",
+    ...overrides,
+  });
+}
+
+function withoutEvidenceKind(body) {
+  const { evidence_kind: ignored, ...remaining } = body;
+  return remaining;
 }
 
 function projectRows() {
@@ -226,6 +258,176 @@ async function json(response) {
   assert.equal(response.status, 400);
   assert.equal(response.body.error, "evidence_candidate_invalid");
   assert.equal(db.calls.length, 0, "invalid observed_at must fail before DB I/O");
+}
+
+// Documented owner instructions have explicit human provenance, but make no
+// verified-build or deployed-outcome claim and do not require an artifact hash.
+// Normalizing the omitted kind must produce the same fingerprint as explicit
+// owner_instruction, so retries cannot create duplicate or conflicting rows.
+{
+  const db = new FakeAdmin();
+  const body = ownerInstructionBody();
+  const created = await json(await submitEvidenceCandidate(body, principal, db));
+  assert.equal(created.status, 202);
+  assert.equal(created.body.status, "pending_review");
+  assert.equal(created.body.canonical_memory_written, false);
+  const candidate = db.rows.memory_capture_candidates[0];
+  const review = db.rows.memory_review_queue_items[0];
+  assert.equal(candidate.metadata.evidence_kind, "owner_instruction");
+  assert.equal(candidate.metadata.proof_stage, "documented");
+  assert.equal(candidate.metadata.provenance.source_type, "user_instruction");
+  assert.equal(candidate.status, "pending");
+  assert.equal(candidate.requires_review, true);
+  assert.equal(candidate.raw_excerpt, null);
+  assert.equal(review.status, "pending_review");
+  assert.equal(review.requires_review, true);
+  assert.equal(review.append_only, true);
+  assert.equal(review.evidence_snapshot.evidenceKind, "owner_instruction");
+  assert.equal(review.evidence_snapshot.proofStage, "documented");
+  assert.equal(review.fingerprint, candidate.metadata.fingerprint);
+
+  const replay = await json(await submitEvidenceCandidate(withoutEvidenceKind(body), principal, db));
+  assert.equal(replay.status, 200);
+  assert.equal(replay.body.deduplicated, true);
+  assert.equal(replay.body.canonical_memory_written, false);
+  assert.equal(db.rows.memory_capture_candidates.length, 1);
+  assert.equal(db.rows.memory_review_queue_items.length, 1);
+
+  const conflict = await json(await submitEvidenceCandidate(
+    ownerInstructionBody({ claim: "A different instruction under the same idempotency key." }),
+    principal,
+    db,
+  ));
+  assert.equal(conflict.status, 409);
+  assert.equal(conflict.body.error, "idempotency_conflict");
+  assert.equal(candidate.metadata.claim, body.claim);
+  assert.equal(db.calls.includes("memory_items"), false);
+}
+
+// Inference is strictly for a missing own property. Invalid and other explicit
+// kinds must not turn an owner-instruction-looking payload into an accepted one.
+{
+  for (const kind of [undefined, null, "", "  ", false, 7, {}, "owner_note", "verified_build"]) {
+    const db = new FakeAdmin();
+    const response = await json(await submitEvidenceCandidate(
+      ownerInstructionBody({ evidence_kind: kind }), principal, db,
+    ));
+    assert.equal(response.status, 400, `explicit kind ${String(kind)} must fail`);
+    assert.equal(response.body.error, "evidence_candidate_invalid");
+    assert.equal(db.calls.length, 0);
+  }
+}
+
+// Both explicit and inferred owner instructions require all three signals.
+{
+  const invalidSignals = [
+    ...[null, "", "implemented", "tested", "deployed", "production_verified"].map((proof_stage) => ({ proof_stage })),
+    { provenance: null },
+    { provenance: { ...ownerInstructionBody().provenance, source_type: "github_exact_head" } },
+    { provenance: { ...ownerInstructionBody().provenance, source_type: "" } },
+    { provenance: { ...ownerInstructionBody().provenance, source_locator: "" } },
+    { provenance: { ...ownerInstructionBody().provenance, observed_at: "2026" } },
+    { evidence_refs: [] },
+    { evidence_refs: [{ type: "note", ref: "conversation:memory-connector-selection" }] },
+    { evidence_refs: [{ type: "user_instruction", ref: "" }] },
+    { evidence_refs: [{ type: "user_instruction", ref: "conversation:memory-connector-selection", sha256: "bad-hash" }] },
+  ];
+  for (const overrides of invalidSignals) for (const infer of [false, true]) {
+    const db = new FakeAdmin();
+    const explicitBody = ownerInstructionBody(overrides);
+    const response = await json(await submitEvidenceCandidate(
+      infer ? withoutEvidenceKind(explicitBody) : explicitBody, principal, db,
+    ));
+    assert.equal(response.status, 400, `invalid owner instruction: ${JSON.stringify({ overrides, infer })}`);
+    assert.equal(response.body.error, "evidence_candidate_invalid");
+    assert.equal(db.calls.length, 0);
+  }
+  const db = new FakeAdmin();
+  const response = await json(await submitEvidenceCandidate(withoutEvidenceKind(validBody()), principal, db));
+  assert.equal(response.status, 400, "verified outcomes still require their explicit kind");
+  assert.equal(db.calls.length, 0);
+}
+
+// Every existing verified kind retains its own stage, reference and hash gates.
+{
+  const verifiedKinds = [
+    ["verified_build", "tested", ["build_job", "project_version", "verification_run"]],
+    ["verified_preview", "deployed", ["project_version", "preview_deployment", "verification_run"]],
+    ["verified_publish", "production_verified", ["project_version", "production_deployment", "verification_run"]],
+    ["verified_repair", "tested", ["repair_attempt", "project_version", "verification_run"]],
+    ["repeated_failure", "tested", ["failure_fingerprint", "failure_run"]],
+  ];
+  for (const [evidence_kind, proof_stage, types] of verifiedKinds) {
+    const refs = types.map((type) => ({ type, ref: `${type}:verified-example` }));
+    const evidence_refs = evidence_kind === "repeated_failure"
+      ? refs : [...refs, { type: "artifact_digest", ref: SHA256, sha256: SHA256 }];
+    const body = validBody(undefined, { evidence_kind, proof_stage, evidence_refs });
+    const db = new FakeAdmin();
+    assert.equal((await json(await submitEvidenceCandidate(body, principal, db))).status, 202, evidence_kind);
+    assert.equal(db.rows.memory_capture_candidates[0].metadata.evidence_kind, evidence_kind);
+    const invalid = [
+      { ...body, proof_stage: "documented" },
+      { ...body, evidence_refs: evidence_refs.slice(1) },
+      ...(evidence_kind === "repeated_failure" ? [] : [{ ...body, evidence_refs: refs }]),
+    ];
+    for (const invalidBody of invalid) {
+      const rejectedDb = new FakeAdmin();
+      const rejected = await json(await submitEvidenceCandidate(invalidBody, principal, rejectedDb));
+      assert.equal(rejected.status, 400, `${evidence_kind} gates must remain intact`);
+      assert.equal(rejectedDb.calls.length, 0);
+    }
+  }
+}
+
+// The additional evidence kind shares the existing privacy and authorization
+// boundaries; documented human provenance does not override either one.
+{
+  const cases = [
+    { body: ownerInstructionBody({ summary: "Contact owner@example.com" }), actor: principal, error: "sensitive_candidate_rejected", status: 400 },
+    { body: ownerInstructionBody({ claim: "password=example-private-secret" }), actor: principal, error: "sensitive_candidate_rejected", status: 400 },
+    { body: ownerInstructionBody(), actor: { ...principal, scopes: ["memory:read"] }, error: "scope_not_allowed", status: 403 },
+    { body: ownerInstructionBody({ namespace: "personal" }), actor: principal, error: "namespace_not_allowed", status: 403 },
+  ];
+  for (const { body, actor, error, status } of cases) {
+    const db = new FakeAdmin();
+    const response = await json(await submitEvidenceCandidate(body, actor, db));
+    assert.equal(response.status, status);
+    assert.equal(response.body.error, error);
+    assert.equal(db.calls.length, 0);
+  }
+  for (const grantOverride of [
+    { can_propose: false }, { is_active: false }, { revoked_at: "2026-12-01T03:00:00Z" },
+    { environment: "preview" }, { principal_key: "unrelated-principal" },
+  ]) {
+    const db = new FakeAdmin();
+    Object.assign(db.rows.pandora_project_grants[0], grantOverride);
+    const response = await json(await submitEvidenceCandidate(ownerInstructionBody(), principal, db));
+    assert.equal(response.status, 403);
+    assert.equal(response.body.error, "project_not_allowed");
+    assert.equal(db.rows.memory_capture_candidates.length, 0);
+    assert.equal(db.rows.memory_review_queue_items.length, 0);
+  }
+  const db = new FakeAdmin();
+  const response = await json(await submitEvidenceCandidate(
+    ownerInstructionBody({ project_id: PROJECT_B_ID }), principal, db,
+  ));
+  assert.equal(response.status, 403, "owner instructions must preserve the project id/key binding");
+  assert.equal(db.rows.memory_capture_candidates.length, 0);
+}
+
+// An omitted-kind retry heals an explicit owner's partial review-queue failure
+// from the persisted snapshot without changing its evidence classification.
+{
+  const db = new FakeAdmin({ failReviewInserts: 1 });
+  const body = ownerInstructionBody();
+  assert.equal((await json(await submitEvidenceCandidate(body, principal, db))).status, 500);
+  const healed = await json(await submitEvidenceCandidate(withoutEvidenceKind(body), principal, db));
+  assert.equal(healed.status, 202);
+  assert.equal(healed.body.canonical_memory_written, false);
+  assert.equal(db.rows.memory_capture_candidates.length, 1);
+  assert.equal(db.rows.memory_review_queue_items.length, 1);
+  assert.equal(db.rows.memory_review_queue_items[0].evidence_snapshot.evidenceKind, "owner_instruction");
+  assert.equal(db.rows.memory_review_queue_items[0].fingerprint, db.rows.memory_capture_candidates[0].metadata.fingerprint);
 }
 
 // Privacy boundary: high-confidence identifiers, credentials, nested values,
@@ -411,6 +613,11 @@ async function json(response) {
   assert.deepEqual(orphans, [], "no candidate may remain without a review queue item");
 }
 
-console.log("Governed Memory evidence intake behavioral tests: PASS");
+console.log(`Governed Memory evidence intake behavioral tests (${mode}): PASS`);
 
-if (!mode) for (const variant of ["native","compat"]) execFileSync(process.execPath,[fileURLToPath(import.meta.url)],{env:{...process.env,PANDORA_TOKYO_EVIDENCE_TEST:variant},stdio:"inherit"});
+if (!requestedMode) for (const variant of ["original-native", "native", "compat"]) {
+  execFileSync(process.execPath, [fileURLToPath(import.meta.url)], {
+    env: { ...process.env, PANDORA_EVIDENCE_TEST_VARIANT: variant },
+    stdio: "inherit",
+  });
+}

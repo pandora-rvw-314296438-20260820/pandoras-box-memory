@@ -703,6 +703,7 @@ const EVIDENCE_KINDS = new Set([
   "verified_publish",
   "verified_repair",
   "repeated_failure",
+  "owner_instruction",
 ]);
 const EVIDENCE_KIND_PROOF_STAGES: Record<string, Set<string>> = {
   verified_build: new Set(["tested", "deployed", "production_verified"]),
@@ -710,6 +711,7 @@ const EVIDENCE_KIND_PROOF_STAGES: Record<string, Set<string>> = {
   verified_publish: new Set(["production_verified"]),
   verified_repair: new Set(["tested", "deployed", "production_verified"]),
   repeated_failure: new Set(["tested", "deployed", "production_verified"]),
+  owner_instruction: new Set(["documented"]),
 };
 const EVIDENCE_KIND_REQUIRED_TYPES: Record<string, string[]> = {
   verified_build: ["build_job", "project_version", "verification_run"],
@@ -717,12 +719,15 @@ const EVIDENCE_KIND_REQUIRED_TYPES: Record<string, string[]> = {
   verified_publish: ["project_version", "production_deployment", "verification_run"],
   verified_repair: ["repair_attempt", "project_version", "verification_run"],
   repeated_failure: ["failure_fingerprint", "failure_run"],
+  owner_instruction: ["user_instruction"],
 };
 const evidenceKindRefsValid = (kind: string, refs: JsonRecord[]): boolean => {
   const required = EVIDENCE_KIND_REQUIRED_TYPES[kind];
   if (!required) return false;
   const types = new Set(refs.map((ref) => typeof ref.type === "string" ? ref.type : ""));
   if (!required.every((type) => types.has(type))) return false;
+  // An owner instruction is documented source evidence, not an artifact outcome.
+  if (kind === "owner_instruction") return true;
   if (kind === "repeated_failure") return refs.length >= 2;
   return refs.some((ref) => typeof ref.sha256 === "string" && EVIDENCE_SHA256_PATTERN.test(ref.sha256));
 };
@@ -1167,11 +1172,19 @@ const submitEvidenceCandidate = async (
   const title = boundedEvidenceText(body.title, 200);
   const summary = boundedEvidenceText(body.summary, 1800);
   const proofStage = boundedEvidenceText(body.proof_stage, 64);
-  const evidenceKind = boundedEvidenceText(body.evidence_kind, 64);
   const claim = boundedEvidenceText(body.claim, 1000);
   const idempotencyKey = boundedEvidenceText(body.idempotency_key, 160);
   const evidenceRefs = parseEvidenceRefs(body.evidence_refs);
   const provenance = parseEvidenceProvenance(body.provenance);
+  const documentedOwnerInstruction = proofStage === "documented" &&
+    provenance?.source_type === "user_instruction" &&
+    evidenceRefs?.some((ref) => ref.type === "user_instruction") === true;
+  // Older callers may omit the kind only when all owner-instruction evidence
+  // signals agree. Explicit invalid kinds must never be silently reclassified.
+  const evidenceKind = !Object.prototype.hasOwnProperty.call(body, "evidence_kind") &&
+      documentedOwnerInstruction
+    ? "owner_instruction"
+    : boundedEvidenceText(body.evidence_kind, 64);
   if (
     !title ||
     !summary ||
@@ -1180,6 +1193,7 @@ const submitEvidenceCandidate = async (
     !evidenceKind ||
     !EVIDENCE_KINDS.has(evidenceKind) ||
     !EVIDENCE_KIND_PROOF_STAGES[evidenceKind]?.has(proofStage) ||
+    (evidenceKind === "owner_instruction" && !documentedOwnerInstruction) ||
     !claim ||
     !idempotencyKey ||
     !EVIDENCE_IDEMPOTENCY_PATTERN.test(idempotencyKey) ||

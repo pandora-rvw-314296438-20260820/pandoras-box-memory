@@ -14,6 +14,7 @@ const ALLOWED_KEYS = new Set([
   "include_profiles",
   "include_recent",
   "include_open_loops",
+  "include_proposed",
   "canon_statuses",
   "intent",
   "intent_domain",

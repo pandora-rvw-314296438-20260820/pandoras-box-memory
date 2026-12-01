@@ -1,3 +1,5 @@
+import type { ProposedReadInput } from "./proposed-candidate-read.ts";
+
 export const CANONICAL_SUPABASE_URL = "https://xyefkykwuppbweabvvmk.supabase.co";
 const PRINCIPAL_KEY = "pandora-mcpmaster-production";
 const MAX_BODY_BYTES = 64 * 1024;
@@ -27,6 +29,7 @@ export const ALLOWED_SEARCH_KEYS = new Set([
   "include_profiles",
   "include_recent",
   "include_open_loops",
+  "include_proposed",
   "canon_statuses",
   "intent",
   "intent_domain",
@@ -72,6 +75,7 @@ export type AdminClient = {
   supabaseUrl?: string;
   from: (table: string) => any;
   rpc?: (fn: string, args?: Record<string, unknown>) => any;
+  readProposedCandidates?: (input: ProposedReadInput) => Promise<{ data: unknown; error: unknown }>;
 };
 export type Principal = {
   issuer: string;
@@ -364,7 +368,7 @@ export const searchMemory = async (
 
   const { data: projectGrant, error: projectGrantError } = await supabase
     .from("pandora_project_grants")
-    .select("project_id,allowed_record_types")
+    .select("project_id,allowed_record_types,can_propose")
     .eq("principal_key", PRINCIPAL_KEY)
     .eq("project_id", canonicalProjectId)
     .eq("environment", principal.environment)
@@ -387,6 +391,14 @@ export const searchMemory = async (
       projectGrant.principal_key !== PRINCIPAL_KEY)
   ) {
     return respond({ ok: false, error: "project_not_allowed" }, 403);
+  }
+
+  if (body.include_proposed !== undefined && typeof body.include_proposed !== "boolean") {
+    return respond({ ok: false, error: "invalid_include_proposed" }, 400);
+  }
+  const includeProposed = body.include_proposed === true;
+  if (includeProposed && projectGrant.can_propose !== true) {
+    return respond({ ok: false, error: "proposed_not_allowed" }, 403);
   }
 
   const hasExplicitRecordTypes = Array.isArray(projectGrant.allowed_record_types);
@@ -607,6 +619,29 @@ export const searchMemory = async (
     .map((item) => (typeof item.id === "string" ? item.id : ""))
     .filter((id) => EVIDENCE_UUID_PATTERN.test(id));
 
+  let proposedRecords: JsonRecord[] = [];
+  if (includeProposed) {
+    if (typeof supabase.readProposedCandidates !== "function") {
+      return respond({ ok: false, error: "proposed_read_unavailable" }, 503);
+    }
+    const { data, error } = await supabase.readProposedCandidates({
+      principal,
+      namespace,
+      projectId: canonicalProjectId,
+      projectKey: canonicalProjectKey,
+      terms,
+      maxItems,
+    });
+    if (error || !Array.isArray(data) || data.length > maxItems || data.some((row) =>
+      !isRecord(row) || row.namespace !== namespace || row.project_id !== canonicalProjectId ||
+      row.project_key !== canonicalProjectKey || row.approved !== false || row.canonical !== false ||
+      row.status !== "pending_review"
+    )) {
+      return respond({ ok: false, error: "proposed_read_unavailable" }, 503);
+    }
+    proposedRecords = data;
+  }
+
   const queryHash = await sha256(
     `${namespace}:${canonicalProjectId}:${query}:${intent}:${actionMode}:${consequential}:${requiredCapabilities.join(",")}`,
   );
@@ -637,6 +672,7 @@ export const searchMemory = async (
             returned_events: 0,
             returned_items: semanticMatches.length,
             returned_approved_items: approvedCount,
+            returned_proposed_items: proposedRecords.length,
             returned_policy_items: policyMemory.length,
             returned_advisory_items: advisoryMemory.length,
             returned_context_pack: contextPack !== null,
@@ -709,6 +745,7 @@ export const searchMemory = async (
     recent_events: [],
     semantic_matches: semanticMatches,
     canonical_records: canonicalRecords,
+    proposed_records: proposedRecords,
     approved_record_count: approvedCount,
     requested_canon_statuses: canonStatuses,
     retrieval_mode: retrievalMode,

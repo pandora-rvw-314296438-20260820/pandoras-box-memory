@@ -19,7 +19,9 @@ function scopedClient(tx:any,p:any,compat:boolean){
       if(!columns||Object.keys(insert).length!==columns.length||!columns.every(k=>Object.hasOwn(insert!,k))||insert.user_id!==p.memory_user_id||!p.allowed_namespaces.includes(insert.namespace)||(table==="memory_capture_candidates"&&insert.source!==candidateSource)||(table==="memory_review_queue_items"&&insert.candidate_type!==reviewType))throw new Error("EVIDENCE_INSERT_DENIED");
       const col=columns.join(",");
       const safeTable=table==="memory_capture_candidates"?"pandora_memory_native.memory_capture_candidates":"pandora_memory_native.memory_review_queue_items";
-      rows=await tx.unsafe("insert into "+safeTable+" ("+col+") select "+col+" from jsonb_populate_record(null::"+safeTable+",$1::jsonb) on conflict do nothing returning id",[JSON.stringify(insert)]);
+      // Bind the object as JSONB once; a pre-stringified value is serialized
+      // again by postgres.js after it resolves the parameter's JSONB type.
+      rows=await tx.unsafe("insert into "+safeTable+" ("+col+") select "+col+" from jsonb_populate_record(null::"+safeTable+",$1::jsonb) on conflict do nothing returning id",[tx.json(insert)]);
     }else if(table==="pandora_projects"&&f.lifecycle_status==="active"&&(f.id||f.project_key)&&p.allowed_namespaces.includes(f.memory_namespace)){
       rows=await tx`select id,project_key,memory_namespace,lifecycle_status from pandora_memory_native.pandora_projects where memory_namespace=${f.memory_namespace} and lifecycle_status='active' and (${f.id??null}::uuid is null or id=${f.id??null}::uuid) and (${f.project_key??null}::text is null or project_key=${f.project_key??null}) limit 2 for share`;
     }else if(table==="pandora_project_grants"&&f.principal_key==="pandora-mcpmaster-production"&&f.environment===p.environment&&f.can_propose===true&&f.is_active===true&&f.revoked_at===null){

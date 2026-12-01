@@ -24,7 +24,9 @@ The recovered `check_memory_evidence_activation.mjs` previously assumed that the
 
 ## Candidate source binding
 
-- Candidate bridge raw SHA-256: `5e1f1bcdf5e18e96ac433ab836e97f4e532d1c5d11ce85da20ff5d5324eaf64b`
+2026-12-01 repair note: The candidate digest below now binds the documented owner-instruction intake repair. Owner instructions require `proof_stage=documented`, `user_instruction` provenance and a matching evidence reference; they remain pending review and never promote canonical Memory. This is a local candidate source update, not deployment or approval evidence. The September provider baseline, rollback instructions and prior release statements elsewhere in this manifest remain historical; the current Tokyo evidence-function deployment must be verified separately for this repair.
+
+- Candidate bridge raw SHA-256: `3ff6eecd64ca752d1f97b7884a8d2ff479b67c21b1b63bbf2107616405800125`
 - Current candidate preserves exact-project Memory isolation and requires explicit `approved_by` plus `approved_at` receipts before canonical Memory is retrievable through the bridge, planning context, or ContextPack v2.
 - Search requires explicit canonical project identity plus an active `can_read` project grant.
 - Search returns exact-project `memory_items` only through the service-role-only `memory_projectos_search_scoped_v1` indexed RPC, which independently re-checks user, namespace, project, environment, active read grant, approved canon, current-head status, revocation, and allowed record types.

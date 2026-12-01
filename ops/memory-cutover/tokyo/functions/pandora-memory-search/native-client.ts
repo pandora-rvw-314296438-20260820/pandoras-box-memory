@@ -1,5 +1,6 @@
 
 import postgres from "npm:postgres@3.4.7";
+import { readProposedCandidatesWith, type ProposedReadInput } from "./proposed-candidate-read.ts";
 const target="https://xyefkykwuppbweabvvmk.supabase.co";
 if(Deno.env.get("SUPABASE_URL")!==target) throw new Error("MEMORY_TARGET_DENIED");
 const url=Deno.env.get("SUPABASE_DB_URL");
@@ -27,7 +28,7 @@ function from(table:string) {
  }else if(table==="pandora_projects"&&filters.lifecycle_status==="active"&&(filters.project_id||filters.id||filters.project_key)){
  rows=await tx`select id,project_key,memory_namespace,lifecycle_status from pandora_memory_native.pandora_projects where memory_namespace=${filters.memory_namespace} and lifecycle_status='active' and (${filters.id??null}::uuid is null or id=${filters.id??null}::uuid) and (${filters.project_key??null}::text is null or project_key=${filters.project_key??null}) limit 2`;
  }else if(table==="pandora_project_grants"&&filters.principal_key==="pandora-mcpmaster-production"&&filters.can_read===true&&filters.is_active===true&&filters.revoked_at===null){
- rows=await tx`select project_id,allowed_record_types from pandora_memory_native.pandora_project_grants where principal_key='pandora-mcpmaster-production' and project_id=${filters.project_id}::uuid and environment=${filters.environment} and is_active and can_read and revoked_at is null limit 2`;
+ rows=await tx`select project_id,allowed_record_types,can_propose from pandora_memory_native.pandora_project_grants where principal_key='pandora-mcpmaster-production' and project_id=${filters.project_id}::uuid and environment=${filters.environment} and is_active and can_read and revoked_at is null limit 2`;
  }else throw new Error("MEMORY_TABLE_DENIED");
  if(rows.length>1)throw new Error("MEMORY_NON_UNIQUE");
  return rows[0]??null;
@@ -43,4 +44,5 @@ function rpc(name:string,a:any){return run(async(tx:any)=>{
  if(name==="memory_pandora_search_scoped_v1"){return await tx`select * from pandora_memory_native.memory_pandora_search_scoped_v1(${a.p_user_id}::uuid,${a.p_namespace},${a.p_project_id}::uuid,${a.p_principal_key},${a.p_environment},${tx.array(a.p_terms)}::text[],${tx.array(a.p_canon_statuses)}::text[],${a.p_limit}::int)`;}
  throw new Error("MEMORY_RPC_DENIED");
  });}
-export const client={supabaseUrl:target,from,rpc};
+const readProposedCandidates=(input:ProposedReadInput)=>run((tx:any)=>readProposedCandidatesWith(tx,input));
+export const client={supabaseUrl:target,from,rpc,readProposedCandidates};
