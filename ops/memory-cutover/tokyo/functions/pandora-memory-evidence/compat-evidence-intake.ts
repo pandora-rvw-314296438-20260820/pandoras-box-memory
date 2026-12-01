@@ -11,6 +11,7 @@ const EVIDENCE_PROOF_STAGES = new Set([
   "production_verified",
 ]);
 const EVIDENCE_KINDS = new Set([
+  "documented_context",
   "verified_build",
   "verified_preview",
   "verified_publish",
@@ -19,6 +20,7 @@ const EVIDENCE_KINDS = new Set([
   "owner_instruction",
 ]);
 const EVIDENCE_KIND_PROOF_STAGES: Record<string, Set<string>> = {
+  documented_context: new Set(["documented"]),
   verified_build: new Set(["tested", "deployed", "production_verified"]),
   verified_preview: new Set(["deployed", "production_verified"]),
   verified_publish: new Set(["production_verified"]),
@@ -27,6 +29,7 @@ const EVIDENCE_KIND_PROOF_STAGES: Record<string, Set<string>> = {
   owner_instruction: new Set(["documented"]),
 };
 const EVIDENCE_KIND_REQUIRED_TYPES: Record<string, string[]> = {
+  documented_context: ["source_reference"],
   verified_build: ["build_job", "project_version", "verification_run"],
   verified_preview: ["project_version", "preview_deployment", "verification_run"],
   verified_publish: ["project_version", "production_deployment", "verification_run"],
@@ -34,11 +37,22 @@ const EVIDENCE_KIND_REQUIRED_TYPES: Record<string, string[]> = {
   repeated_failure: ["failure_fingerprint", "failure_run"],
   owner_instruction: ["user_instruction"],
 };
-const evidenceKindRefsValid = (kind: string, refs: JsonRecord[]): boolean => {
+const evidenceKindRefsValid = (
+  kind: string,
+  refs: JsonRecord[],
+  provenance: JsonRecord | null,
+): boolean => {
   const required = EVIDENCE_KIND_REQUIRED_TYPES[kind];
   if (!required) return false;
   const types = new Set(refs.map((ref) => typeof ref.type === "string" ? ref.type : ""));
   if (!required.every((type) => types.has(type))) return false;
+  // Correspondence is documented context, not a verified engineering outcome.
+  // Its explicit source reference must identify the same source as provenance.
+  if (kind === "documented_context") {
+    return typeof provenance?.source_locator === "string" && refs.some((ref) =>
+      ref.type === "source_reference" && ref.ref === provenance.source_locator
+    );
+  }
   // An owner instruction is documented source evidence, not an artifact outcome.
   if (kind === "owner_instruction") return true;
   if (kind === "repeated_failure") return refs.length >= 2;
@@ -511,7 +525,7 @@ export const submitEvidenceCandidate = async (
     !idempotencyKey ||
     !EVIDENCE_IDEMPOTENCY_PATTERN.test(idempotencyKey) ||
     !evidenceRefs ||
-    !evidenceKindRefsValid(evidenceKind, evidenceRefs) ||
+    !evidenceKindRefsValid(evidenceKind, evidenceRefs, provenance) ||
     !provenance
   ) {
     return respond({ ok: false, error: "evidence_candidate_invalid" }, 400);

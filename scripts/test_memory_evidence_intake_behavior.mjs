@@ -135,6 +135,27 @@ function ownerInstructionBody(overrides = {}) {
   });
 }
 
+function documentedBody(sourceType = "email", overrides = {}) {
+  const source = sourceType === "user_instruction"
+    ? "conversation:owner-direction-0001"
+    : "mail:business-reply-0001";
+  return validBody(undefined, {
+    title: "Documented context for review",
+    summary: "Source-backed context; review is required before any canonical use.",
+    claim: "The source documents a statement, without asserting build or runtime verification.",
+    proof_stage: "documented",
+    evidence_kind: "documented_context",
+    evidence_refs: [{ type: "source_reference", ref: source }],
+    provenance: {
+      source_type: sourceType,
+      source_locator: source,
+      observed_at: "2026-12-01T03:15:00Z",
+    },
+    idempotency_key: `documented-context:${sourceType}:0001`,
+    ...overrides,
+  });
+}
+
 function withoutEvidenceKind(body) {
   const { evidence_kind: ignored, ...remaining } = body;
   return remaining;
@@ -611,6 +632,86 @@ async function json(response) {
     !db.rows.memory_review_queue_items.some((item) => item.source_ref === candidate.source_ref)
   );
   assert.deepEqual(orphans, [], "no candidate may remain without a review queue item");
+}
+
+// Documented business correspondence and owner directions are honest low-proof
+// candidates. They require a matching source reference, not invented build hashes.
+for (const sourceType of ["email", "user_instruction"]) {
+  const db = new FakeAdmin();
+  const body = documentedBody(sourceType);
+  const accepted = await json(await submitEvidenceCandidate(body, principal, db));
+  assert.equal(accepted.status, 202);
+  assert.equal(accepted.body.status, "pending_review");
+  assert.equal(accepted.body.canonical_memory_written, false);
+  assert.equal(accepted.body.evidence_kind, "documented_context");
+  assert.equal(db.rows.memory_capture_candidates.length, 1);
+  assert.equal(db.rows.memory_review_queue_items.length, 1);
+  const candidate = db.rows.memory_capture_candidates[0];
+  const review = db.rows.memory_review_queue_items[0];
+  assert.equal(candidate.metadata.proof_stage, "documented");
+  assert.equal(candidate.metadata.evidence_kind, "documented_context");
+  assert.equal(candidate.raw_excerpt, null);
+  assert.equal(candidate.requires_review, true);
+  assert.equal(review.status, "pending_review");
+  assert.equal(review.evidence_snapshot.provenance.source_locator, body.evidence_refs[0].ref);
+  assert.equal(review.append_only, true);
+  assert.equal(db.calls.includes("memory_items"), false);
+
+  const replay = await json(await submitEvidenceCandidate(body, principal, db));
+  assert.equal(replay.status, 200);
+  assert.equal(replay.body.deduplicated, true);
+  const conflict = await json(await submitEvidenceCandidate(
+    { ...body, claim: "Changed source interpretation under the same key." }, principal, db,
+  ));
+  assert.equal(conflict.status, 409);
+  assert.equal(db.rows.memory_capture_candidates.length, 1);
+  assert.equal(db.rows.memory_review_queue_items.length, 1);
+}
+
+// A documented label cannot upgrade evidence, omit provenance, or substitute an
+// unrelated source. Existing engineering validators still require their refs/hash.
+{
+  const invalid = [
+    ...["implemented", "tested", "deployed", "production_verified"].map((proof_stage) =>
+      documentedBody("email", { proof_stage })),
+    documentedBody("email", { evidence_kind: undefined }),
+    withoutEvidenceKind(documentedBody("email")),
+    withoutEvidenceKind(documentedBody("user_instruction")),
+    documentedBody("email", { evidence_kind: "owner_approved_canon" }),
+    documentedBody("email", { evidence_refs: [] }),
+    documentedBody("email", { evidence_refs: [{ type: "email", ref: "mail:business-reply-0001" }] }),
+    documentedBody("email", { evidence_refs: [{ type: "source_reference", ref: "mail:unrelated-0002" }] }),
+    documentedBody("email", { evidence_refs: [{ type: "source_reference", ref: "" }] }),
+    documentedBody("email", { provenance: undefined }),
+    documentedBody("email", { provenance: { source_type: "email", source_locator: "", observed_at: "2026-12-01T03:15:00Z" } }),
+    documentedBody("email", { provenance: { ...documentedBody().provenance, observed_at: "2026" } }),
+    documentedBody("email", { evidence_kind: "verified_build", proof_stage: "tested" }),
+    validBody(undefined, { evidence_refs: validBody().evidence_refs.slice(0, 3) }),
+  ];
+  for (const body of invalid) {
+    const db = new FakeAdmin();
+    const response = await json(await submitEvidenceCandidate(body, principal, db));
+    assert.equal(response.status, 400);
+    assert.equal(response.body.error, "evidence_candidate_invalid");
+    assert.equal(db.calls.length, 0, "invalid evidence must fail before DB I/O");
+  }
+}
+
+// The new kind does not change privacy or authorization gates.
+{
+  for (const [body, actor, db, error] of [
+    [documentedBody("email", { summary: "Contact owner@example.com" }), principal, new FakeAdmin(), "sensitive_candidate_rejected"],
+    [documentedBody("email", { claim: "password=fixture-secret-only" }), principal, new FakeAdmin(), "sensitive_candidate_rejected"],
+    [documentedBody("email", { namespace: "au" }), principal, new FakeAdmin(), "namespace_not_allowed"],
+    [documentedBody(), { ...principal, scopes: ["memory:read"] }, new FakeAdmin(), "scope_not_allowed"],
+    [documentedBody(), principal, new FakeAdmin({ grants: false }), "project_not_allowed"],
+    [documentedBody("email", { project_key: "memory", project_id: PROJECT_A_ID }), principal, new FakeAdmin(), "project_not_allowed"],
+  ]) {
+    const response = await json(await submitEvidenceCandidate(body, actor, db));
+    assert.equal(response.body.error, error);
+    assert.equal(db.rows.memory_capture_candidates.length, 0);
+    assert.equal(db.rows.memory_review_queue_items.length, 0);
+  }
 }
 
 console.log(`Governed Memory evidence intake behavioral tests (${mode}): PASS`);

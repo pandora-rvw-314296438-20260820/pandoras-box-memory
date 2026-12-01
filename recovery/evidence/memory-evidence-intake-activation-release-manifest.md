@@ -22,11 +22,26 @@ Observed during Task 5 / PR #8 preparation on 2026-09-01 (Asia/Manila). This doc
 
 The recovered `check_memory_evidence_activation.mjs` previously assumed that the absent migration and its rollback file were the production activation authority. Fresh provider readback disproves that assumption: the current principal already has `memory:write`, the current project/grant binding is active, and the migration is not recorded as applied. The stale migration-dependent CI contract is therefore retired rather than recreated.
 
+## Documented correspondence extension (2026-12-01)
+
+The current extension is based on merged PRs #153 and #154 at
+`e4b3234947ccff4a02c9c1c296417e4cb46e1739`, preserving owner instruction,
+JSONB persistence, pending-readback and the bounded proxy deadline. It adds explicit
+source-bound `documented_context` at documented proof only, including the existing
+opt-in pending-readback allowlist under unchanged access checks. The previous evidence
+runtime observation was Tokyo `pandora-memory-evidence@4`, bundle digest
+`fab2f4fac915dd3e9945e1aaffa59fff84fe93665185708c6bda90e5e7b510b7`.
+See `docs/capabilities/evidence/DOCUMENTED_CONTEXT_CORRESPONDENCE_2026-12-01.md`
+for the scoped contract and rollback. This observation superseded the September
+runtime/rollback observations retained below for historical context; it must be
+rechecked before release and does not certify the current runtime.
+No additional migration or Memory-side scope change belongs to this extension.
+
 ## Candidate source binding
 
-2026-12-01 repair note: The candidate digest below now binds the documented owner-instruction intake repair. Owner instructions require `proof_stage=documented`, `user_instruction` provenance and a matching evidence reference; they remain pending review and never promote canonical Memory. This is a local candidate source update, not deployment or approval evidence. The September provider baseline, rollback instructions and prior release statements elsewhere in this manifest remain historical; the current Tokyo evidence-function deployment must be verified separately for this repair.
+2026-12-01 repair note: The candidate digest below binds the preserved documented owner-instruction repair and the additive source-bound documented correspondence extension. Owner instructions require `proof_stage=documented`, `user_instruction` provenance and a matching evidence reference; documented context requires the same low proof stage and a `source_reference` equal to `provenance.source_locator`. Both remain pending review and never promote canonical Memory. This is a local candidate source update, not deployment or approval evidence. The September provider baseline, rollback instructions and prior release statements elsewhere in this manifest remain historical; the current Tokyo deployments must be verified separately for this repair.
 
-- Candidate bridge raw SHA-256: `3ff6eecd64ca752d1f97b7884a8d2ff479b67c21b1b63bbf2107616405800125`
+- Candidate bridge raw SHA-256: `e0154fbc2020cd73f466e74d271048dccefc403121761fada4ca897820440a2e`
 - Current candidate preserves exact-project Memory isolation and requires explicit `approved_by` plus `approved_at` receipts before canonical Memory is retrievable through the bridge, planning context, or ContextPack v2.
 - Search requires explicit canonical project identity plus an active `can_read` project grant.
 - Search returns exact-project `memory_items` only through the service-role-only `memory_projectos_search_scoped_v1` indexed RPC, which independently re-checks user, namespace, project, environment, active read grant, approved canon, current-head status, revocation, and allowed record types.
