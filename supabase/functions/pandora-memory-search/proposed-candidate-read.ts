@@ -23,7 +23,7 @@ export type ProposedReadInput = {
 const PRINCIPAL_KEY = "pandora-mcpmaster-production";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const PROJECT_KEY = /^[a-z0-9][a-z0-9._-]{1,95}$/;
-const KINDS = new Set(["owner_instruction", "verified_build", "verified_preview", "verified_publish", "verified_repair", "repeated_failure"]);
+const KINDS = new Set(["owner_instruction", "documented_context", "verified_build", "verified_preview", "verified_publish", "verified_repair", "repeated_failure"]);
 const STAGES = new Set(["documented", "implemented", "tested", "deployed", "production_verified"]);
 const SOURCES: Record<string, { review: string; intake: string; prefix: string }> = {
   "pandora-post-task": { review: "pandora_outcome", intake: "pandora_evidence_candidate_v1", prefix: "pandora-evidence" },
@@ -69,7 +69,7 @@ export function sanitizeProposedRows(rows: unknown, input: ProposedReadInput) {
       typeof row.title === "string" && row.title.length > 0 && row.title.length <= 200 &&
       typeof row.summary === "string" && row.summary.length > 0 && row.summary.length <= 1800 &&
       KINDS.has(row.evidence_kind) && STAGES.has(row.proof_stage) &&
-      (row.evidence_kind !== "owner_instruction" || row.proof_stage === "documented") &&
+      (!["owner_instruction", "documented_context"].includes(row.evidence_kind) || row.proof_stage === "documented") &&
       typeof row.created_at === "string" && Number.isFinite(Date.parse(row.created_at)) &&
       input.terms.some(term => `${row.title} ${row.summary}`.toLowerCase().includes(term.toLowerCase())) &&
       !seen.has(row.id) && !!seen.add(row.id);
