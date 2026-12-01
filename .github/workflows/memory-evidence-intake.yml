@@ -12,6 +12,7 @@ on:
       - 'ops/memory-cutover/tokyo/functions/pandora-memory-evidence/**'
       - 'ops/memory-cutover/tokyo/functions/pandora-memory-search/**'
       - 'tests/memory-proposed-readback.test.mjs'
+      - 'tests/memory-evidence-json-binding.test.mjs'
       - 'recovery/evidence/memory-evidence-intake-activation-release-manifest.md'
       - 'scripts/check_memory_evidence_intake.mjs'
       - 'scripts/check_memory_evidence_activation.mjs'
@@ -29,6 +30,7 @@ on:
       - 'ops/memory-cutover/tokyo/functions/pandora-memory-evidence/**'
       - 'ops/memory-cutover/tokyo/functions/pandora-memory-search/**'
       - 'tests/memory-proposed-readback.test.mjs'
+      - 'tests/memory-evidence-json-binding.test.mjs'
       - 'recovery/evidence/memory-evidence-intake-activation-release-manifest.md'
       - 'scripts/check_memory_evidence_intake.mjs'
       - 'scripts/check_memory_evidence_activation.mjs'
@@ -78,6 +80,11 @@ jobs:
 
       - name: Exercise proposed evidence isolation and default exclusion
         run: node --test tests/memory-proposed-readback.test.mjs
+
+      - name: Exercise the pinned Edge driver JSONB binding
+        run: |
+          npm install --prefix "$RUNNER_TEMP/pandora-evidence-driver-test" --no-save --ignore-scripts --no-package-lock --no-audit --no-fund postgres@3.4.7
+          PANDORA_POSTGRES_TEST_DIR="$RUNNER_TEMP/pandora-evidence-driver-test/node_modules/postgres" node --test tests/memory-evidence-json-binding.test.mjs
 
       - name: Reject literal secrets
         run: bash scripts/check_no_literal_secrets.sh

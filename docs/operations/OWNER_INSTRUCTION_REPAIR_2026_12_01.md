@@ -6,10 +6,13 @@ Current owner request: fix Pandora Connect, 2026-12-01. Memory source is reposit
 
 The current Memory bridge selects isolated Tokyo project `xyefkykwuppbweabvvmk`. Legacy environment values and unmerged relocation proposals are not deployment authority. Live readback confirms active workload and project grants, adequate narrow database privileges, and no evidence function invocation or persisted candidate for the failed instruction save.
 
+A subsequent submission using the existing supported verified-repair contract reached the evidence function and failed at 04:08:04 UTC with PostgreSQL SQLSTATE `22023`, `cannot call populate_composite on a scalar`. Scoped reconciliation found no candidate or review item. The adapter pre-stringified its object before the pinned postgres.js driver serialized the JSONB parameter again. The repair binds `tx.json(insert)` instead, preserving the fixed SQL, insert allowlist and transaction. A regression exercises the actual pinned driver wire serializer for both native/compatibility candidate and review writes.
+
 ## Scoped implementation
 
 - Align native and compatibility intake with an `owner_instruction` kind: documented stage, explicit user-instruction provenance and reference, review only.
 - Preserve all verified-outcome evidence/digest requirements, privacy scanning, authentication, active project/namespace grants, transaction and idempotency checks.
+- Correct the JSONB insert parameter so the driver sends one object rather than a double-encoded JSON scalar.
 - Add opt-in bounded proposed retrieval separate from canonical records, constrained by exact authenticated user/project/namespace, read/propose access and a matching pending review item.
 - Keep approved context, freshness, counts and precedence unchanged. No database relocation, generic SQL endpoint, broad grants or automatic canonical promotion.
 

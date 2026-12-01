@@ -9,16 +9,18 @@
   "memoryProductionBaseSha": "1db837852000ec72e214b75f178740037dfe86e3",
   "gatewayBaseSha": "ea377cb008e01a8fcff524172ef3b63fb467860d",
   "branch": "fix/documented-memory-instructions-20261201",
-  "problem": "The connector omitted required evidenceKind and its outcome-only validator could not represent a documented user instruction. Pending candidate retrieval was not wired to includeProposed.",
+  "problem": "The connector omitted required evidenceKind and its outcome-only validator could not represent a documented user instruction. Pending candidate retrieval was not wired to includeProposed. A later supported-kind live submission revealed a JSONB double-serialization error in the insert adapter; no records persisted.",
   "repair": [
     "Explicit owner_instruction kind with documented stage and user_instruction provenance/reference, plus a strict absent-kind compatibility rule.",
     "Preserve verified-outcome proof, digest, privacy, authorization, project isolation, idempotency and review-only constraints.",
+    "Bind tx.json(insert) to the JSONB insert parameter once, eliminating the verified SQLSTATE22023 scalar error.",
     "Opt-in proposed_records readback through a fixed parameter-bound SELECT with live principal, read/propose grant and candidate/review linkage checks.",
     "Keep proposals outside canonical context, approved counts and freshness."
   ],
   "localVerification": [
     "Evidence behavior suite passes for original native/compatibility and Tokyo native/compatibility handlers.",
     "Evidence source and activation contract checks pass.",
+    "Actual postgres.js3.4.7 wire regression reproduces the former scalar encoding and verifies object binding for native/compatibility candidate and review rows, plus seven denied-input cases.",
     "Memory Next production build and TypeScript check pass.",
     "Gateway Memory contract, intake, privacy, governance, proposed-retrieval and transport tests pass."
   ],
