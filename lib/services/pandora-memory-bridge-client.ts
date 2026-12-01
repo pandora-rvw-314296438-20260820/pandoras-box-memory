@@ -1,7 +1,9 @@
 import { NextResponse, type NextRequest } from "next/server";
 
 const MAX_RESPONSE_BYTES = 500_000;
-const TIMEOUT_MS = 8_000;
+// Leave room for Edge work and transport overhead inside the Gateway's 20s
+// read budget. All attempts still share this single bounded proxy deadline.
+const TIMEOUT_MS = 15_000;
 const SAFE_READ_MAX_ATTEMPTS = 3;
 const SAFE_READ_BACKOFF_MS = [125, 350] as const;
 const MAX_RETRY_AFTER_MS = 2_000;

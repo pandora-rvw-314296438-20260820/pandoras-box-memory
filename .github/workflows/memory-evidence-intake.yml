@@ -6,6 +6,7 @@ on:
     paths:
       - 'app/api/projectos/memory/evidence-candidates/**'
       - 'app/api/pandora/memory/search/**'
+      - 'lib/services/pandora-memory-bridge-client.ts'
       - 'supabase/functions/pandora-projectos-bridge/**'
       - 'supabase/functions/pandora-memory-bridge/**'
       - 'supabase/functions/pandora-memory-search/**'
@@ -24,6 +25,7 @@ on:
     paths:
       - 'app/api/projectos/memory/evidence-candidates/**'
       - 'app/api/pandora/memory/search/**'
+      - 'lib/services/pandora-memory-bridge-client.ts'
       - 'supabase/functions/pandora-projectos-bridge/**'
       - 'supabase/functions/pandora-memory-bridge/**'
       - 'supabase/functions/pandora-memory-search/**'

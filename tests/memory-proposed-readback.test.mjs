@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFile } from "node:fs/promises";
+import { stripTypeScriptTypes } from "node:module";
+import vm from "node:vm";
 import { searchMemory } from "../ops/memory-cutover/tokyo/functions/pandora-memory-search/handler.ts";
 import { readProposedCandidatesWith, sanitizeProposedRows } from "../ops/memory-cutover/tokyo/functions/pandora-memory-search/proposed-candidate-read.ts";
 
@@ -173,4 +175,167 @@ test("canonical and deployed search source stay aligned", async () => {
       await readFile(new URL(`../supabase/functions/pandora-memory-search/${name}`, import.meta.url), "utf8"),
     );
   }
+});
+
+// Exercise the real proxy with an isolated virtual clock. No real request,
+// production credentials, Next server, or wall-clock delay is involved.
+const proxySource = await readFile(new URL("../lib/services/pandora-memory-bridge-client.ts", import.meta.url), "utf8");
+function proxyHarness(steps, { formerBudget = false } = {}) {
+  let now = 0;
+  let sequence = 0;
+  const timers = new Map();
+  const calls = [];
+  const setTimer = (callback, delay) => {
+    const id = ++sequence;
+    timers.set(id, { at: now + delay, callback });
+    return id;
+  };
+  const clearTimer = id => timers.delete(id);
+  const settle = () => new Promise(resolve => setImmediate(resolve));
+  const advance = async milliseconds => {
+    const target = now + milliseconds;
+    await settle();
+    while (true) {
+      const next = [...timers].filter(([, timer]) => timer.at <= target)
+        .sort((left, right) => left[1].at - right[1].at || left[0] - right[0])[0];
+      if (!next) break;
+      now = next[1].at;
+      timers.delete(next[0]);
+      next[1].callback();
+      await settle();
+    }
+    now = target;
+    await settle();
+  };
+  class ClockDate extends Date { static now() { return now; } }
+  class NextResponse extends Response {
+    static json(value, init) { return new NextResponse(JSON.stringify(value), init); }
+  }
+  const fetch = (url, init) => {
+    const step = steps[calls.length];
+    assert.ok(step, "proxy must not issue an unexpected retry");
+    calls.push({ url, init, at: now });
+    return new Promise((resolve, reject) => {
+      const timer = setTimer(() => {
+        init.signal.removeEventListener("abort", abort);
+        resolve(new Response(step.body ?? '{"ok":true}', {
+          status: step.status ?? 200,
+          headers: step.headers,
+        }));
+      }, step.delay);
+      const abort = () => {
+        clearTimer(timer);
+        const error = new Error("bounded fixture aborted");
+        error.name = "AbortError";
+        reject(error);
+      };
+      if (init.signal.aborted) abort();
+      else init.signal.addEventListener("abort", abort, { once: true });
+    });
+  };
+  let executable = proxySource
+    .replace(/^import .* from "next\/server";\r?\n/, "")
+    .replace("export async function proxyPandoraMemoryRequest", "async function proxyPandoraMemoryRequest");
+  if (formerBudget) executable = executable.replace(/const TIMEOUT_MS = [0-9_]+;/, "const TIMEOUT_MS = 8_000;");
+  const context = vm.createContext({
+    NextResponse, Date: ClockDate, Error, URL, TextEncoder, TextDecoder,
+    Uint8Array, AbortController, process: { env: {} }, fetch,
+    setTimeout: setTimer, clearTimeout: clearTimer,
+  });
+  vm.runInContext(stripTypeScriptTypes(executable), context);
+  return {
+    calls, timers, advance,
+    request(payload, options = { target: "search" }) {
+      return context.proxyPandoraMemoryRequest({
+        headers: new Headers({ "x-pandora-vercel-oidc": "bounded-oidc-fixture" }),
+      }, payload, options);
+    },
+  };
+}
+
+test("proxy accepts a valid proposed read beyond the former shared eight-second budget", async () => {
+  const result = { ok: true, proposed_records: [proposed()] };
+  const payload = { action: "search", ...body({ include_proposed: true }) };
+  // This is a deterministic example of Edge work plus transport exceeding the
+  // old budget, not an assertion of the unlogged production client timing.
+  const delay = 7_927 + 300;
+  for (const formerBudget of [true, false]) {
+    const harness = proxyHarness([{ delay, body: JSON.stringify(result) }], { formerBudget });
+    const pending = harness.request(payload);
+    await harness.advance(delay);
+    const response = await pending;
+    if (formerBudget) {
+      assert.equal(response.status, 504);
+      assert.equal((await response.json()).error, "bridge_timeout");
+    } else {
+      assert.equal(response.status, 200);
+      assert.deepEqual(await response.json(), result);
+      const { url, init } = harness.calls[0];
+      assert.equal(url, "https://xyefkykwuppbweabvvmk.supabase.co/functions/v1/pandora-memory-search");
+      assert.equal(init.headers["x-pandora-vercel-oidc"], "bounded-oidc-fixture");
+      assert.equal(Object.hasOwn(init.headers, "authorization"), false);
+      assert.equal(init.redirect, "error");
+      assert.equal(init.cache, "no-store");
+      assert.deepEqual(JSON.parse(init.body), payload);
+    }
+    assert.equal(harness.calls.length, 1);
+    assert.equal(harness.timers.size, 0);
+  }
+});
+
+test("proxy aborts a stalled read at the single fifteen-second total deadline", async () => {
+  const harness = proxyHarness([{ delay: 60_000 }]);
+  let completed = false;
+  const pending = harness.request({ action: "search", ...body({ include_proposed: true }) });
+  pending.then(() => { completed = true; });
+  await harness.advance(14_999);
+  assert.equal(completed, false);
+  assert.equal(harness.calls[0].init.signal.aborted, false);
+  await harness.advance(1);
+  const response = await pending;
+  assert.equal(response.status, 504);
+  assert.equal((await response.json()).error, "bridge_timeout");
+  assert.equal(harness.calls[0].init.signal.aborted, true);
+  assert.equal(harness.calls.length, 1);
+  assert.equal(harness.timers.size, 0);
+});
+
+test("read retries share the same fifteen-second budget instead of resetting it", async () => {
+  const harness = proxyHarness([
+    { delay: 6_000, status: 503, headers: { "retry-after": "0" } },
+    { delay: 6_000, status: 503, headers: { "retry-after": "0" } },
+    { delay: 6_000 },
+  ]);
+  const pending = harness.request({ action: "search", ...body() });
+  await harness.advance(15_000);
+  const response = await pending;
+  assert.equal(response.status, 504);
+  assert.equal((await response.json()).error, "bridge_timeout");
+  assert.deepEqual(harness.calls.map(call => call.at), [0, 6_000, 12_000]);
+  assert.equal(harness.calls[2].init.signal.aborted, true);
+  assert.equal(harness.timers.size, 0);
+});
+
+test("the longer proxy budget does not retry either candidate-write action", async () => {
+  for (const action of ["submit_evidence_candidate", "submit_legacy_evidence_candidate"]) {
+    const harness = proxyHarness([{ delay: 9_000, status: 503, body: '{"ok":false,"error":"candidate_storage_unavailable"}' }]);
+    const pending = harness.request({ action }, { target: "bridge" });
+    await harness.advance(9_000);
+    const response = await pending;
+    assert.equal(response.status, 503);
+    assert.equal(harness.calls.length, 1);
+    assert.equal(harness.calls[0].url, "https://xyefkykwuppbweabvvmk.supabase.co/functions/v1/pandora-memory-evidence");
+    assert.equal(harness.timers.size, 0);
+  }
+});
+
+test("delayed proxy responses still enforce the existing response byte cap without retry", async () => {
+  const harness = proxyHarness([{ delay: 9_000, headers: { "content-length": "500001" } }]);
+  const pending = harness.request({ action: "search", ...body() });
+  await harness.advance(9_000);
+  const response = await pending;
+  assert.equal(response.status, 502);
+  assert.equal((await response.json()).error, "bridge_response_too_large");
+  assert.equal(harness.calls.length, 1);
+  assert.equal(harness.timers.size, 0);
 });
