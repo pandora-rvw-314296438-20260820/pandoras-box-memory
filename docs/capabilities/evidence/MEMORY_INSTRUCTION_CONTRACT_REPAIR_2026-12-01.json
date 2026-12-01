@@ -1,0 +1,43 @@
+{
+  "schemaVersion": 1,
+  "observedDate": "2026-12-01",
+  "recordType": "candidate_repair_evidence",
+  "proofStage": "tested",
+  "releaseAuthority": false,
+  "canonicalPromotion": false,
+  "memoryBaseSha": "87ebd05c8cc764e6005bcba2e28873a09aa43b92",
+  "memoryProductionBaseSha": "1db837852000ec72e214b75f178740037dfe86e3",
+  "gatewayBaseSha": "ea377cb008e01a8fcff524172ef3b63fb467860d",
+  "branch": "fix/documented-memory-instructions-20261201",
+  "problem": "The connector omitted required evidenceKind and its outcome-only validator could not represent a documented user instruction. Pending candidate retrieval was not wired to includeProposed.",
+  "repair": [
+    "Explicit owner_instruction kind with documented stage and user_instruction provenance/reference, plus a strict absent-kind compatibility rule.",
+    "Preserve verified-outcome proof, digest, privacy, authorization, project isolation, idempotency and review-only constraints.",
+    "Opt-in proposed_records readback through a fixed parameter-bound SELECT with live principal, read/propose grant and candidate/review linkage checks.",
+    "Keep proposals outside canonical context, approved counts and freshness."
+  ],
+  "localVerification": [
+    "Evidence behavior suite passes for original native/compatibility and Tokyo native/compatibility handlers.",
+    "Evidence source and activation contract checks pass.",
+    "Memory Next production build and TypeScript check pass.",
+    "Gateway Memory contract, intake, privacy, governance, proposed-retrieval and transport tests pass."
+  ],
+  "unchangedBoundaries": [
+    "No database relocation, schema migration or grant expansion.",
+    "No general SQL endpoint or automatic canonical promotion.",
+    "No credential values or private third-party dossier content included."
+  ],
+  "providerBaseline": {
+    "supabaseProjectRef": "xyefkykwuppbweabvvmk",
+    "evidenceFunctionVersion": 3,
+    "evidenceBundleSha256": "ba7af07cfb19d10cfa2a8ba5079d7c5e062b6fe658dd947ede9f00f8b699aafb",
+    "searchFunctionVersion": 2,
+    "searchBundleSha256": "d8e0b1f4c073ada9944fbf2276f9d7e7072680e0378f789680570939ff300ff4"
+  },
+  "remainingReleaseEvidence": [
+    "Independent review of exact candidate source.",
+    "Required checks and protected-branch merge.",
+    "Exact-source Edge and Vercel deployment bindings.",
+    "Governed save, pending-review receipt and exact candidate readback."
+  ]
+}
