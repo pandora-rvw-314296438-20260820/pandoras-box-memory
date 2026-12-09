@@ -1,0 +1,120 @@
+name: Memory owner lifecycle
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'ops/memory-cutover/tokyo/migrations/*plugin*'
+      - 'tests/plugin-owner-lifecycle/**'
+      - 'scripts/test_plugin_owner_lifecycle.py'
+      - 'ops/memory-cutover/tokyo/functions/pandora-memory-search/**'
+      - 'ops/memory-cutover/tokyo/functions/pandora-memory-evidence/**'
+      - 'tests/memory-plugin-native-queries.mjs'
+      - 'tests/memory-plugin-native-reads.py'
+      - 'ops/memory-cutover/tokyo/functions/pandora-memory-owner-review/**'
+      - 'tests/memory-owner-native-driver.*'
+      - '.github/workflows/plugin-owner-lifecycle.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'ops/memory-cutover/tokyo/migrations/*plugin*'
+      - 'tests/plugin-owner-lifecycle/**'
+      - 'scripts/test_plugin_owner_lifecycle.py'
+      - 'ops/memory-cutover/tokyo/functions/pandora-memory-search/**'
+      - 'ops/memory-cutover/tokyo/functions/pandora-memory-evidence/**'
+      - 'tests/memory-plugin-native-queries.mjs'
+      - 'tests/memory-plugin-native-reads.py'
+      - 'ops/memory-cutover/tokyo/functions/pandora-memory-owner-review/**'
+      - 'tests/memory-owner-native-driver.*'
+      - '.github/workflows/plugin-owner-lifecycle.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: memory-owner-lifecycle-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tokyo-edge-types:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - name: Check out exact source
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          ref: ${{ env.EXPECTED_SHA }}
+          persist-credentials: false
+      - name: Verify exact source checkout
+        run: test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+      - name: Set up pinned Deno
+        uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2.0.5
+        with:
+          deno-version: v2.4.3
+      - name: Type-check Tokyo owner review
+        run: >-
+          deno check --node-modules-dir=none
+          --config ops/memory-cutover/tokyo/functions/pandora-memory-owner-review/deno.json
+          ops/memory-cutover/tokyo/functions/pandora-memory-owner-review/index.ts
+      - name: Type-check Tokyo evidence intake
+        run: >-
+          deno check --node-modules-dir=none
+          --config ops/memory-cutover/tokyo/functions/pandora-memory-evidence/deno.json
+          ops/memory-cutover/tokyo/functions/pandora-memory-evidence/index.ts
+      - name: Type-check Tokyo search and inspection
+        run: >-
+          deno check --node-modules-dir=none
+          --config ops/memory-cutover/tokyo/functions/pandora-memory-search/deno.json
+          ops/memory-cutover/tokyo/functions/pandora-memory-search/index.ts
+  postgres-owner-lifecycle:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+    services:
+      postgres:
+        image: postgres:17.11
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_DB: plugin_owner_lifecycle_test
+          # Disposable loopback CI fixture; never a provider credential.
+          POSTGRES_PASSWORD: plugin_owner_fixture_only
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - name: Check out exact source
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          ref: ${{ env.EXPECTED_SHA }}
+          persist-credentials: false
+      - name: Verify exact source checkout
+        run: test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+      - name: Install pinned PostgreSQL test driver
+        run: python3 -m pip install 'psycopg[binary]==3.3.10'
+      - name: Set up Node 24 for actual source query extraction
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '24'
+      # This harness rolls back schema, roles and rows. The following owner
+      # harness needs the same empty database and then proves durable commits.
+      - name: Prove exact native reads and correction target isolation
+        env:
+          PGPASSWORD: plugin_owner_fixture_only
+          MEMORY_NATIVE_READ_TEST_DSN: host=127.0.0.1 port=5432 user=postgres dbname=plugin_owner_lifecycle_test
+        run: python3 tests/memory-plugin-native-reads.py
+      - name: Prove owner identity, atomic review, replay and correction races
+        env:
+          PGPASSWORD: plugin_owner_fixture_only
+        run: python3 scripts/test_plugin_owner_lifecycle.py --dsn 'host=127.0.0.1 port=5432 user=postgres dbname=plugin_owner_lifecycle_test'
+      - name: Install exact Edge PostgreSQL driver in disposable test directory
+        run: npm install --prefix "$RUNNER_TEMP/pandora-owner-driver-test" --no-save --ignore-scripts --no-package-lock --no-audit --no-fund postgres@3.4.7
+      - name: Prove actual owner transport and driver commit boundaries
+        env:
+          PGPASSWORD: plugin_owner_fixture_only
+        run: PANDORA_POSTGRES_TEST_DIR="$RUNNER_TEMP/pandora-owner-driver-test/node_modules/postgres" python3 tests/memory-owner-native-driver.py --dsn 'host=127.0.0.1 port=5432 user=postgres dbname=plugin_owner_lifecycle_test'

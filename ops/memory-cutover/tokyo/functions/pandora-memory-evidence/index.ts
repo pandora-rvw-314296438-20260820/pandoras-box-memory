@@ -10,7 +10,37 @@ const candidateCols="user_id namespace source source_ref raw_excerpt redacted_ex
 const reviewCols="user_id namespace status candidate_type normalized_text evidence_snapshot sensitivity_snapshot namespace_snapshot source_metadata audit_metadata append_only proposed_operation requires_review source_ref request_hash fingerprint persistence_execution_metadata".split(" ");
 function scopedClient(tx:any,p:any,compat:boolean){
  const candidateSource=compat?'projectos-post-task':'pandora-post-task'; const reviewType=compat?'projectos_outcome':'pandora_outcome';
- return {from(table:string){
+ return {
+ async readCorrectionTarget(request:Record<string,unknown>){
+  const keys=['namespace','project_id','correction_of','correction_expected_content_hash','correction_expected_version'];
+  const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+  if(compat||!request||typeof request!=='object'||Array.isArray(request)||Object.keys(request).length!==keys.length||!keys.every(k=>Object.hasOwn(request,k))||
+   !p.scopes?.includes('memory:read')||!p.scopes?.includes('memory:write')||!p.allowed_namespaces.includes(request.namespace)||
+   typeof request.project_id!=='string'||!uuid.test(request.project_id)||typeof request.correction_of!=='string'||!uuid.test(request.correction_of)||
+   typeof request.correction_expected_content_hash!=='string'||!/^[a-f0-9]{64}$/.test(request.correction_expected_content_hash)||
+   typeof request.correction_expected_version!=='number'||!Number.isInteger(request.correction_expected_version)||request.correction_expected_version<1||request.correction_expected_version>2147483647)throw new Error('CORRECTION_TARGET_READ_DENIED');
+  // Fixed metadata-only target probe. The existing transaction locks the
+  // principal; this read also locks the exact target, project and class grant.
+  // No body, title, arbitrary ID list or mutation is exposed by this adapter.
+  const rows=await tx`select m.id,m.user_id,m.namespace,m.project_id,m.record_type,m.canon_status,m.is_active,m.approved_by,
+   to_char(m.approved_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as approved_at,
+   m.revoked_at,m.superseded_at,m.superseded_by,m.content_hash,m.lifecycle_version
+   from pandora_memory_native.memory_items m
+   join pandora_memory_native.pandora_projects project on project.id=m.project_id and project.memory_namespace=m.namespace::text and project.lifecycle_status='active'
+   join pandora_memory_native.pandora_project_grants grant_row on grant_row.project_id=m.project_id
+    and grant_row.principal_key='pandora-mcpmaster-production' and grant_row.environment=${p.environment}
+    and grant_row.is_active and grant_row.can_read and grant_row.can_propose and grant_row.revoked_at is null
+    and m.record_type=any(grant_row.allowed_record_types)
+   where m.id=${request.correction_of}::uuid and m.user_id=${p.memory_user_id}::uuid
+    and m.namespace=${request.namespace} and m.project_id=${request.project_id}::uuid
+    and m.content_hash=${request.correction_expected_content_hash} and m.lifecycle_version=${request.correction_expected_version}::integer
+    and m.is_active and m.canon_status in ('hard_canon','soft_canon') and m.approved_by is not null and length(btrim(m.approved_by))>0 and m.approved_at is not null
+    and m.revoked_at is null and m.superseded_at is null and m.superseded_by is null
+   limit 2 for share of m,project,grant_row`;
+  if(rows.length>1)throw new Error('CORRECTION_TARGET_NON_UNIQUE');
+  return {data:rows[0]??null,error:null};
+ },
+ from(table:string){
   const f:Record<string,any>={};let insert:Record<string,any>|null=null;
   const q={select(_s:string){return q;},eq(k:string,v:any){f[k]=v;return q;},is(k:string,v:any){f[k]=v;return q;},insert(v:Record<string,any>){insert=v;return q;},
   async maybeSingle(){let rows:any[];
@@ -25,7 +55,7 @@ function scopedClient(tx:any,p:any,compat:boolean){
     }else if(table==="pandora_projects"&&f.lifecycle_status==="active"&&(f.id||f.project_key)&&p.allowed_namespaces.includes(f.memory_namespace)){
       rows=await tx`select id,project_key,memory_namespace,lifecycle_status from pandora_memory_native.pandora_projects where memory_namespace=${f.memory_namespace} and lifecycle_status='active' and (${f.id??null}::uuid is null or id=${f.id??null}::uuid) and (${f.project_key??null}::text is null or project_key=${f.project_key??null}) limit 2 for share`;
     }else if(table==="pandora_project_grants"&&f.principal_key==="pandora-mcpmaster-production"&&f.environment===p.environment&&f.can_propose===true&&f.is_active===true&&f.revoked_at===null){
-      rows=await tx`select project_id,allowed_record_types from pandora_memory_native.pandora_project_grants where principal_key='pandora-mcpmaster-production' and project_id=${f.project_id}::uuid and environment=${p.environment} and is_active and can_propose and revoked_at is null limit 2 for share`;
+      rows=await tx`select project_id,allowed_record_types,can_read from pandora_memory_native.pandora_project_grants where principal_key='pandora-mcpmaster-production' and project_id=${f.project_id}::uuid and environment=${p.environment} and is_active and can_propose and revoked_at is null limit 2 for share`;
     }else if(table==="memory_capture_candidates"&&f.user_id===p.memory_user_id&&p.allowed_namespaces.includes(f.namespace)&&f.source===candidateSource&&typeof f.source_ref==="string"){
       rows=await tx`select id,summary,metadata from pandora_memory_native.memory_capture_candidates where user_id=${p.memory_user_id}::uuid and namespace=${f.namespace} and source=${candidateSource} and source_ref=${f.source_ref} limit 2`;
     }else if(table==="memory_review_queue_items"&&f.user_id===p.memory_user_id&&p.allowed_namespaces.includes(f.namespace)&&f.candidate_type===reviewType&&typeof f.source_ref==="string"){

@@ -22,6 +22,9 @@ const ALLOWED_KEYS = new Set([
   "evidence_refs",
   "provenance",
   "idempotency_key",
+  "correction_of",
+  "correction_expected_content_hash",
+  "correction_expected_version",
 ]);
 
 export async function POST(request: NextRequest) {

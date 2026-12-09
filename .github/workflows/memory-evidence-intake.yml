@@ -8,12 +8,20 @@ on:
       - 'app/api/pandora/memory/evidence-candidates/**'
       - 'app/api/projectos/memory/search/**'
       - 'app/api/pandora/memory/search/**'
+      - 'app/api/pandora/memory/inspect/**'
+      - 'app/api/pandora/memory/owner-review/**'
+      - 'lib/services/pandora-memory-owner-client.ts'
+      - 'tests/memory-owner-transport.test.mjs'
+      - 'supabase/functions/pandora-memory-owner-review/**'
+      - 'ops/memory-cutover/tokyo/functions/pandora-memory-owner-review/**'
       - 'app/api/mcp/**'
       - 'lib/http/**'
       - 'lib/services/pandora-memory-bridge-client.ts'
       - 'lib/services/projectos-memory-bridge-client.ts'
       - 'tests/memory-web-transport.test.mjs'
       - 'tests/memory-retrieval-query.test.mjs'
+      - 'tests/memory-plugin-inspection.test.mjs'
+      - 'tests/memory-correction-target.test.mjs'
       - 'supabase/functions/pandora-projectos-bridge/**'
       - 'supabase/functions/pandora-memory-bridge/**'
       - 'supabase/functions/pandora-memory-search/**'
@@ -34,12 +42,20 @@ on:
       - 'app/api/pandora/memory/evidence-candidates/**'
       - 'app/api/projectos/memory/search/**'
       - 'app/api/pandora/memory/search/**'
+      - 'app/api/pandora/memory/inspect/**'
+      - 'app/api/pandora/memory/owner-review/**'
+      - 'lib/services/pandora-memory-owner-client.ts'
+      - 'tests/memory-owner-transport.test.mjs'
+      - 'supabase/functions/pandora-memory-owner-review/**'
+      - 'ops/memory-cutover/tokyo/functions/pandora-memory-owner-review/**'
       - 'app/api/mcp/**'
       - 'lib/http/**'
       - 'lib/services/pandora-memory-bridge-client.ts'
       - 'lib/services/projectos-memory-bridge-client.ts'
       - 'tests/memory-web-transport.test.mjs'
       - 'tests/memory-retrieval-query.test.mjs'
+      - 'tests/memory-plugin-inspection.test.mjs'
+      - 'tests/memory-correction-target.test.mjs'
       - 'supabase/functions/pandora-projectos-bridge/**'
       - 'supabase/functions/pandora-memory-bridge/**'
       - 'supabase/functions/pandora-memory-search/**'
@@ -99,6 +115,12 @@ jobs:
 
       - name: Exercise bounded web transport and task-aware query compilation
         run: node --test tests/memory-web-transport.test.mjs tests/memory-retrieval-query.test.mjs
+
+      - name: Exercise exact inspection and correction proposal boundaries
+        run: node --test tests/memory-plugin-inspection.test.mjs tests/memory-correction-target.test.mjs
+
+      - name: Exercise authenticated owner transport and outcome reconciliation
+        run: node --test tests/memory-owner-transport.test.mjs
 
       - name: Exercise the pinned Edge driver JSONB binding
         run: |

@@ -14,6 +14,7 @@ const variants = {
 };
 assert.ok(Object.hasOwn(variants, mode), `unknown evidence test variant: ${mode}`);
 const isTokyo = mode === "native" || mode === "compat";
+const hasExactReceipt = mode === "original-native" || mode === "native";
 const principalKey = mode === "original-compat" ? "projectos-mcpmaster-production" : "pandora-mcpmaster-production";
 
 const bridge = fs.readFileSync(
@@ -163,30 +164,44 @@ class FakeQuery {
     this.table = table;
     this.filters = [];
     this.inserted = undefined;
+    this.selected = null;
   }
-  select() { return this; }
+  select(fields) { this.selected = fields; return this; }
   eq(column, value) { this.filters.push([column, value]); return this; }
   is(column, value) { this.filters.push([column, value]); return this; }
   insert(value) { this.inserted = value; return this; }
   async maybeSingle() {
     await Promise.resolve();
+    let result;
     if (this.inserted !== undefined) {
-      return this.db.insert(this.table, this.inserted);
+      result = this.db.insert(this.table, this.inserted);
+    } else {
+      if (this.table === "memory_capture_candidates" && this.db.failCandidateReadAfterInsert &&
+        this.db.rows.memory_capture_candidates.length > 0) {
+        return { data: null, error: { code: "08006", message: "candidate read unavailable" } };
+      }
+      const row = this.db.rows[this.table].find((candidate) =>
+        this.filters.every(([column, value]) => candidate[column] === value)
+      );
+      result = { data: row ? structuredClone(row) : null, error: null };
     }
-    const row = this.db.rows[this.table].find((candidate) =>
-      this.filters.every(([column, value]) => candidate[column] === value)
-    );
-    return { data: row ? structuredClone(row) : null, error: null };
+    if (result.data && this.selected && this.selected !== "*") {
+      result.data = Object.fromEntries(this.selected.split(",").map((field) =>
+        [field.trim(), result.data[field.trim()]]
+      ));
+    }
+    return result;
   }
 }
 
 class FakeAdmin {
-  constructor({ grants = true, failReviewInserts = 0 } = {}) {
+  constructor({ grants = true, failReviewInserts = 0, failCandidateReadAfterInsert = false } = {}) {
     this.calls = [];
     this.counter = 0;
     // Simulates the review-queue write failing after the candidate has landed,
     // which is the partial-failure window this intake must recover from.
     this.failReviewInserts = failReviewInserts;
+    this.failCandidateReadAfterInsert = failCandidateReadAfterInsert;
     this.rows = {
       pandora_projects: projectRows(),
       pandora_project_grants: grants
@@ -196,6 +211,8 @@ class FakeAdmin {
             environment: "production",
             is_active: true,
             can_propose: true,
+            can_read: true,
+            allowed_record_types: ["decision"],
             revoked_at: null,
           }))
         : [],
@@ -243,6 +260,30 @@ async function json(response) {
   return { status: response.status, body: await response.json() };
 }
 
+function assertPersistedReceipt(response, db) {
+  if (!hasExactReceipt) return;
+  const candidate = db.rows.memory_capture_candidates.find((row) => row.id === response.body.candidate_id);
+  const review = db.rows.memory_review_queue_items.find((row) => row.id === response.body.review_item_id);
+  assert.ok(candidate, "receipt candidate ID must identify the stored row");
+  assert.ok(review, "receipt review ID must identify the stored row");
+  assert.match(response.body.fingerprint, /^[a-f0-9]{64}$/);
+  assert.equal(response.body.fingerprint, candidate.metadata.fingerprint);
+  assert.equal(response.body.fingerprint, review.fingerprint);
+  assert.equal(response.body.fingerprint, review.request_hash);
+  assert.equal(response.body.candidate_id, review.audit_metadata.candidateId);
+  assert.equal(response.body.candidate_id, review.evidence_snapshot.candidateId);
+  assert.equal(response.body.project_id, candidate.metadata.project_id);
+  assert.equal(response.body.project_key, candidate.metadata.project_key);
+  assert.equal(response.body.namespace, candidate.namespace);
+  assert.equal(response.body.idempotency_key, candidate.metadata.idempotency_key);
+  assert.equal(response.body.proof_stage, candidate.metadata.proof_stage);
+  assert.equal(response.body.evidence_kind, candidate.metadata.evidence_kind);
+  assert.equal(response.body.status, "pending_review");
+  assert.equal(response.body.canonical_memory_written, false);
+  assert.equal(Object.hasOwn(response.body, "readback_verified"), false,
+    "write acknowledgement is not a separate post-commit readback");
+}
+
 {
   const db = new FakeAdmin();
   const response = await json(await submitEvidenceCandidate(
@@ -285,6 +326,7 @@ async function json(response) {
   assert.equal(review.evidence_snapshot.evidenceKind, "owner_instruction");
   assert.equal(review.evidence_snapshot.proofStage, "documented");
   assert.equal(review.fingerprint, candidate.metadata.fingerprint);
+  assertPersistedReceipt(created, db);
 
   const replay = await json(await submitEvidenceCandidate(withoutEvidenceKind(body), principal, db));
   assert.equal(replay.status, 200);
@@ -292,6 +334,12 @@ async function json(response) {
   assert.equal(replay.body.canonical_memory_written, false);
   assert.equal(db.rows.memory_capture_candidates.length, 1);
   assert.equal(db.rows.memory_review_queue_items.length, 1);
+  assertPersistedReceipt(replay, db);
+  if (hasExactReceipt) {
+    for (const key of ["candidate_id", "review_item_id", "fingerprint"]) {
+      assert.equal(replay.body[key], created.body[key], `replay must preserve ${key}`);
+    }
+  }
 
   const conflict = await json(await submitEvidenceCandidate(
     ownerInstructionBody({ claim: "A different instruction under the same idempotency key." }),
@@ -300,6 +348,7 @@ async function json(response) {
   ));
   assert.equal(conflict.status, 409);
   assert.equal(conflict.body.error, "idempotency_conflict");
+  assert.equal(Object.hasOwn(conflict.body, "fingerprint"), false, "conflict must not return a success receipt");
   assert.equal(candidate.metadata.claim, body.claim);
   assert.equal(db.calls.includes("memory_items"), false);
 }
@@ -509,6 +558,12 @@ async function json(response) {
   const second = await json(await submitEvidenceCandidate(validBody("memory"), principal, db));
   assert.equal(first.status, 202);
   assert.equal(second.status, 202);
+  assertPersistedReceipt(first, db);
+  assertPersistedReceipt(second, db);
+  if (hasExactReceipt) {
+    assert.notEqual(first.body.fingerprint, second.body.fingerprint, "receipt fingerprint must bind project scope");
+    assert.notEqual(first.body.fingerprint, SHA256, "receipt fingerprint is not an evidence artifact digest");
+  }
   assert.equal(db.rows.memory_capture_candidates.length, 2);
   assert.notEqual(
     db.rows.memory_capture_candidates[0].source_ref,
@@ -520,6 +575,7 @@ async function json(response) {
   assert.equal(replay.status, 200);
   assert.equal(replay.body.deduplicated, true);
   assert.equal(db.rows.memory_capture_candidates.length, 2);
+  assertPersistedReceipt(replay, db);
 
   const conflict = await json(await submitEvidenceCandidate(
     validBody("mcpmaster-pandoras-box", { claim: "Different content under the same idempotency key." }),
@@ -544,6 +600,13 @@ async function json(response) {
   );
   assert.equal(db.rows.memory_capture_candidates.length, 1);
   assert.equal(db.rows.memory_review_queue_items.length, 1);
+  assertPersistedReceipt(left, db);
+  assertPersistedReceipt(right, db);
+  if (hasExactReceipt) {
+    for (const key of ["candidate_id", "review_item_id", "fingerprint"]) {
+      assert.equal(left.body[key], right.body[key], `concurrent receipts must converge on ${key}`);
+    }
+  }
 }
 
 // Partial failure: the candidate lands, the review-queue write fails. The
@@ -553,6 +616,7 @@ async function json(response) {
   const partial = await json(await submitEvidenceCandidate(validBody(), principal, db));
   assert.equal(partial.status, 500);
   assert.equal(partial.body.error, "review_insert_failed");
+  assert.equal(Object.hasOwn(partial.body, "fingerprint"), false, "partial write must not return a success receipt");
   assert.equal(db.rows.memory_capture_candidates.length, 1, "candidate persisted");
   assert.equal(db.rows.memory_review_queue_items.length, 0, "orphaned candidate");
 
@@ -562,6 +626,7 @@ async function json(response) {
   assert.equal(db.rows.memory_capture_candidates.length, 1);
   assert.equal(db.rows.memory_review_queue_items.length, 1, "orphan reconciled");
   assert.equal(db.rows.memory_review_queue_items[0].status, "pending_review");
+  assertPersistedReceipt(healed, db);
   assert.equal(
     db.rows.memory_review_queue_items[0].audit_metadata.candidateId,
     db.rows.memory_capture_candidates[0].id,
@@ -613,6 +678,230 @@ async function json(response) {
     !db.rows.memory_review_queue_items.some((item) => item.source_ref === candidate.source_ref)
   );
   assert.deepEqual(orphans, [], "no candidate may remain without a review queue item");
+  assertPersistedReceipt(recovered, db);
+}
+
+// A successful INSERT identity is not enough to acknowledge stored content.
+// Failed readback remains recoverable with the same key and never returns a
+// fingerprint reconstructed from the request.
+if (hasExactReceipt) {
+  const db = new FakeAdmin({ failCandidateReadAfterInsert: true });
+  const partial = await json(await submitEvidenceCandidate(validBody(), principal, db));
+  assert.equal(partial.status, 500);
+  assert.equal(partial.body.error, "candidate_recovery_failed");
+  assert.equal(Object.hasOwn(partial.body, "fingerprint"), false);
+  assert.equal(db.rows.memory_capture_candidates.length, 1);
+  assert.equal(db.rows.memory_review_queue_items.length, 0);
+
+  db.failCandidateReadAfterInsert = false;
+  const recovered = await json(await submitEvidenceCandidate(validBody(), principal, db));
+  assert.equal(recovered.status, 202);
+  assertPersistedReceipt(recovered, db);
+  assert.equal(db.rows.memory_capture_candidates.length, 1);
+  assert.equal(db.rows.memory_review_queue_items.length, 1);
+}
+
+// Storage is authoritative. A returned ID for a different row, malformed
+// stored fingerprint, or a mismatched scoped snapshot must fail closed before
+// a review receipt is acknowledged.
+if (hasExactReceipt) {
+  for (const corruption of ["id", "fingerprint", "project_id", "project_key", "idempotency_key"]) {
+    class CorruptingAdmin extends FakeAdmin {
+      insert(table, input) {
+        const result = super.insert(table, input);
+        if (table === "memory_capture_candidates" && result.data) {
+          const stored = this.rows.memory_capture_candidates[0];
+          if (corruption === "id") stored.id = "00000000-0000-4000-8000-ffffffffffff";
+          else stored.metadata[corruption] = corruption === "project_id" ? PROJECT_B_ID : "invalid";
+        }
+        return result;
+      }
+    }
+    const db = new CorruptingAdmin();
+    const rejected = await json(await submitEvidenceCandidate(validBody(), principal, db));
+    assert.equal(rejected.status, 500, `${corruption} cannot yield a success receipt`);
+    assert.equal(rejected.body.error, corruption === "id" ? "candidate_recovery_failed" : "candidate_reconcile_failed");
+    assert.equal(Object.hasOwn(rejected.body, "fingerprint"), false);
+    assert.equal(db.rows.memory_review_queue_items.length, 0);
+  }
+}
+
+if (hasExactReceipt) {
+  class DifferentFingerprintAdmin extends FakeAdmin {
+    insert(table, input) {
+      const result = super.insert(table, input);
+      if (table === "memory_capture_candidates" && result.data) {
+        this.rows.memory_capture_candidates[0].metadata.fingerprint = "f".repeat(64);
+      }
+      return result;
+    }
+  }
+  const db = new DifferentFingerprintAdmin();
+  const conflict = await json(await submitEvidenceCandidate(validBody(), principal, db));
+  assert.equal(conflict.status, 409);
+  assert.equal(conflict.body.error, "idempotency_conflict");
+  assert.equal(Object.hasOwn(conflict.body, "fingerprint"), false);
+  assert.equal(db.rows.memory_review_queue_items[0].fingerprint, "f".repeat(64),
+    "reconciliation must preserve the persisted snapshot, not the submitted fingerprint");
+}
+
+if (hasExactReceipt) {
+  const correctionKeys = ["correction_of", "correction_expected_content_hash", "correction_expected_version"];
+  const target = {
+    id: "22222222-2222-4222-8222-222222222222",
+    user_id: principal.memory_user_id,
+    namespace: "real_life",
+    project_id: PROJECT_A_ID,
+    record_type: "decision",
+    is_active: true,
+    canon_status: "hard_canon",
+    approved_by: "owner-review-fixture",
+    approved_at: "2026-12-01T03:30:00Z",
+    revoked_at: null,
+    superseded_at: null,
+    superseded_by: null,
+    content_hash: SHA256,
+    lifecycle_version: 3,
+  };
+  const correction = {
+    correction_of: target.id,
+    correction_expected_content_hash: target.content_hash,
+    correction_expected_version: target.lifecycle_version,
+  };
+  const readerPrincipal = { ...principal, scopes: ["memory:read", "memory:write"] };
+  function correctionDb(value = target, options) {
+    const db = new FakeAdmin(options);
+    db.correctionReads = [];
+    db.readCorrectionTarget = async (request) => {
+      db.correctionReads.push(structuredClone(request));
+      return { data: structuredClone(value), error: null };
+    };
+    return db;
+  }
+
+  const db = correctionDb();
+  const body = ownerInstructionBody(correction);
+  const storedTarget = structuredClone(target);
+  const created = await json(await submitEvidenceCandidate(body, readerPrincipal, db));
+  assert.equal(created.status, 202, JSON.stringify(created.body));
+  assertPersistedReceipt(created, db);
+  assert.deepEqual(db.correctionReads, [{ ...correction, namespace: "real_life", project_id: PROJECT_A_ID }]);
+  for (const key of correctionKeys) {
+    assert.equal(db.rows.memory_capture_candidates[0].metadata[key], correction[key]);
+    assert.equal(db.rows.memory_review_queue_items[0].source_metadata[key], correction[key]);
+    assert.equal(db.rows.memory_review_queue_items[0].audit_metadata[key], correction[key]);
+    assert.equal(created.body[key], correction[key]);
+  }
+  assert.deepEqual(target, storedTarget, "capture must not mutate or promote its target");
+
+  const replay = await json(await submitEvidenceCandidate(body, readerPrincipal, db));
+  assert.equal(replay.status, 200);
+  assertPersistedReceipt(replay, db);
+  assert.equal(replay.body.fingerprint, created.body.fingerprint);
+  assert.equal(db.correctionReads.length, 1, "an accepted proposal replay must use its persisted target snapshot");
+  for (const changed of [
+    { correction_of: "33333333-3333-4333-8333-333333333333" },
+    { correction_expected_content_hash: "b".repeat(64) },
+    { correction_expected_version: 4 },
+  ]) {
+    const conflict = await json(await submitEvidenceCandidate({ ...body, ...changed }, readerPrincipal, db));
+    assert.equal(conflict.status, 409, "each correction precondition must be bound into idempotency");
+    assert.equal(conflict.body.error, "idempotency_conflict");
+    assert.equal(db.rows.memory_capture_candidates[0].metadata.fingerprint, created.body.fingerprint);
+    assert.equal(db.rows.memory_review_queue_items[0].fingerprint, created.body.fingerprint);
+  }
+
+  const incomplete = correctionKeys.map((key) => ({ [key]: correction[key] }));
+  const invalid = [
+    ...incomplete,
+    { ...correction, correction_of: "not-a-record" },
+    { ...correction, correction_of: null },
+    { ...correction, correction_expected_content_hash: SHA256.toUpperCase() },
+    { ...correction, correction_expected_content_hash: "a".repeat(63) },
+    ...[0, -1, 1.5, "3", null, Infinity, NaN, 2147483648].map((version) =>
+      ({ ...correction, correction_expected_version: version })
+    ),
+  ];
+  for (const tuple of invalid) {
+    const deniedDb = correctionDb();
+    const denied = await json(await submitEvidenceCandidate(ownerInstructionBody(tuple), readerPrincipal, deniedDb));
+    assert.equal(denied.status, 400);
+    assert.equal(denied.body.error, "correction_precondition_invalid");
+    assert.equal(deniedDb.calls.length, 0, "invalid correction tuple must fail before database I/O");
+    assert.equal(deniedDb.correctionReads.length, 0);
+  }
+
+  const writeOnlyDb = correctionDb();
+  const writeOnly = await json(await submitEvidenceCandidate(body, principal, writeOnlyDb));
+  assert.equal(writeOnly.status, 403);
+  assert.equal(writeOnlyDb.calls.length, 0);
+  for (const grantPatch of [{ can_read: false }, { allowed_record_types: undefined }]) {
+    const deniedDb = correctionDb();
+    Object.assign(deniedDb.rows.pandora_project_grants[0], grantPatch);
+    const denied = await json(await submitEvidenceCandidate(body, readerPrincipal, deniedDb));
+    assert.equal(denied.status, 403);
+    assert.equal(deniedDb.correctionReads.length, 0);
+    assert.equal(deniedDb.rows.memory_capture_candidates.length, 0);
+  }
+
+  const invalidTargets = [
+    null,
+    ...[
+      { id: "33333333-3333-4333-8333-333333333333" },
+      { user_id: "33333333-3333-4333-8333-333333333333" },
+      { namespace: "au" },
+      { project_id: PROJECT_B_ID },
+      { record_type: "ungranted_type" },
+      { is_active: false },
+      { canon_status: "draft" },
+      { approved_by: null },
+      { approved_by: " " },
+      { approved_at: null },
+      { approved_at: "invalid" },
+      { revoked_at: "2026-12-01T03:30:00Z" },
+      { superseded_at: "2026-12-01T03:30:00Z" },
+      { superseded_by: "33333333-3333-4333-8333-333333333333" },
+      { content_hash: "b".repeat(64) },
+      { lifecycle_version: 4 },
+      { lifecycle_version: undefined },
+    ].map((change) => ({ ...target, ...change })),
+  ];
+  for (const value of invalidTargets) {
+    const deniedDb = correctionDb(value);
+    const denied = await json(await submitEvidenceCandidate(body, readerPrincipal, deniedDb));
+    assert.equal(denied.status, 409, "unknown, ungranted, historical or changed target must fail closed");
+    assert.equal(denied.body.error, "correction_target_precondition_failed");
+    assert.equal(deniedDb.rows.memory_capture_candidates.length, 0);
+    assert.equal(deniedDb.rows.memory_review_queue_items.length, 0);
+  }
+
+  const olderDb = new FakeAdmin();
+  const unavailable = await json(await submitEvidenceCandidate(body, readerPrincipal, olderDb));
+  assert.equal(unavailable.status, 503);
+  assert.equal(unavailable.body.error, "correction_capture_unavailable");
+  assert.equal(olderDb.rows.memory_capture_candidates.length, 0);
+
+  const failedDb = correctionDb();
+  failedDb.readCorrectionTarget = async () => ({ data: null, error: { message: "internal database failure" } });
+  const failed = await json(await submitEvidenceCandidate(body, readerPrincipal, failedDb));
+  assert.equal(failed.status, 503);
+  assert.equal(failed.body.error, "correction_target_lookup_failed");
+  assert.equal(JSON.stringify(failed.body).includes("internal database failure"), false);
+  assert.equal(failedDb.rows.memory_capture_candidates.length, 0);
+
+  // A conflicting retry still heals an orphan from its original correction
+  // snapshot, never from the new target identity supplied by the retry.
+  const partialDb = correctionDb(target, { failReviewInserts: 1 });
+  assert.equal((await json(await submitEvidenceCandidate(body, readerPrincipal, partialDb))).status, 500);
+  const changed = await json(await submitEvidenceCandidate({
+    ...body, correction_expected_version: 4,
+  }, readerPrincipal, partialDb));
+  assert.equal(changed.status, 409);
+  assert.equal(changed.body.error, "idempotency_conflict");
+  for (const key of correctionKeys) {
+    assert.equal(partialDb.rows.memory_review_queue_items[0].source_metadata[key], correction[key]);
+  }
+  assert.equal(partialDb.correctionReads.length, 1);
 }
 
 console.log(`Governed Memory evidence intake behavioral tests (${mode}): PASS`);
