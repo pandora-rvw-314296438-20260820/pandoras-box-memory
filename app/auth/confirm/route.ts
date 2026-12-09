@@ -1,17 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { safeDestination } from "@/lib/auth/safe-destination";
 
 const ALLOWED_TYPES = new Set(["email", "magiclink"]);
-
-function safeDestination(value: string | null, origin: string) {
-  if (!value) return "/";
-  try {
-    if (value.startsWith("/") && !value.startsWith("//")) return value;
-    const parsed = new URL(value);
-    if (parsed.origin === origin) return `${parsed.pathname}${parsed.search}${parsed.hash}`;
-  } catch {}
-  return "/";
-}
 
 export async function GET(request: NextRequest) {
   const requestUrl = new URL(request.url);

@@ -1,4 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
+import {
+  readRequestJson,
+  requestBodyErrorResponse,
+  workloadToken,
+} from "@/lib/http/bounded-transport";
 
 import { proxyPandoraMemoryRequest } from "@/lib/services/pandora-memory-bridge-client";
 
@@ -19,31 +24,17 @@ const ALLOWED_KEYS = new Set([
   "idempotency_key",
 ]);
 
-const byteLength = (value: string) => new TextEncoder().encode(value).byteLength;
-
 export async function POST(request: NextRequest) {
-  const declaredLength = Number(request.headers.get("content-length") || "0");
-  if (Number.isFinite(declaredLength) && declaredLength > MAX_BODY_BYTES) {
-    return NextResponse.json({ ok: false, error: "body_too_large" }, { status: 413 });
+  // Check credential presence before consuming a potentially unbounded body.
+  // The upstream boundary still verifies identity, scope and project grants.
+  if (!workloadToken(request)) {
+    return NextResponse.json({ ok: false, error: "unauthorized" }, { status: 401 });
   }
-
-  const raw = await request.text();
-  if (!raw || byteLength(raw) > MAX_BODY_BYTES) {
-    return NextResponse.json(
-      { ok: false, error: raw ? "body_too_large" : "invalid_json" },
-      { status: raw ? 413 : 400 },
-    );
-  }
-
-  let body: unknown;
+  let body: Record<string, unknown>;
   try {
-    body = JSON.parse(raw);
-  } catch {
-    return NextResponse.json({ ok: false, error: "invalid_json" }, { status: 400 });
-  }
-
-  if (!body || typeof body !== "object" || Array.isArray(body)) {
-    return NextResponse.json({ ok: false, error: "invalid_json" }, { status: 400 });
+    body = await readRequestJson(request, MAX_BODY_BYTES);
+  } catch (error) {
+    return requestBodyErrorResponse(error);
   }
 
   const entries = Object.entries(body);

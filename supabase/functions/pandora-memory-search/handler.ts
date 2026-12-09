@@ -1,21 +1,14 @@
 import type { ProposedReadInput } from "./proposed-candidate-read.ts";
+import { compileRetrievalQuery, normalizeRetrievalText } from "./retrieval-query.ts";
 
 export const CANONICAL_SUPABASE_URL = "https://xyefkykwuppbweabvvmk.supabase.co";
 const PRINCIPAL_KEY = "pandora-mcpmaster-production";
 const MAX_BODY_BYTES = 64 * 1024;
 const MAX_QUERY_LENGTH = 4_000;
 const MAX_ITEMS = 50;
-const MAX_SEARCH_TERMS = 12;
-const MIN_TERM_LENGTH = 3;
-const MAX_TERM_LENGTH = 64;
 const DEFAULT_CANON_STATUSES = ["hard_canon", "soft_canon"];
 const RETRIEVABLE_CANON_STATUSES = new Set(["hard_canon", "soft_canon"]);
 const APPROVED_CANON_STATUSES = new Set(["hard_canon", "soft_canon"]);
-const STOP_TERMS = new Set([
-  "and", "are", "for", "from", "has", "have", "its", "not", "our", "that",
-  "the", "their", "them", "there", "these", "this", "was", "were", "what",
-  "when", "which", "with", "you", "your",
-]);
 
 export const ALLOWED_SEARCH_KEYS = new Set([
   "action",
@@ -118,24 +111,6 @@ const sha256 = async (value: string): Promise<string> => {
   return Array.from(new Uint8Array(digest))
     .map((byte) => byte.toString(16).padStart(2, "0"))
     .join("");
-};
-
-const safeSearchTerm = (query: string): string =>
-  query
-    .slice(0, 240)
-    .replace(/[\\%_,().:'"`]/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-
-const safeSearchTerms = (query: string): string[] => {
-  const terms = new Set<string>();
-  for (const candidate of safeSearchTerm(query).split(" ")) {
-    if (candidate.length < MIN_TERM_LENGTH) continue;
-    if (STOP_TERMS.has(candidate.toLowerCase())) continue;
-    terms.add(candidate.slice(0, MAX_TERM_LENGTH));
-    if (terms.size >= MAX_SEARCH_TERMS) break;
-  }
-  return [...terms];
 };
 
 const requestedCanonStatuses = (value: unknown): string[] => {
@@ -278,9 +253,8 @@ export const searchMemory = async (
 
   const namespace = body.namespace;
   const query = typeof body.query === "string" ? body.query.trim() : "";
-  const currentTask = typeof body.current_task === "string"
-    ? body.current_task.slice(0, 2_000)
-    : null;
+  const currentTaskInput = typeof body.current_task === "string" ? body.current_task : null;
+  const currentTask = currentTaskInput?.slice(0, 2_000) ?? null;
   const intentValue = body.intent ?? body.intent_domain ?? body.intentDomain;
   const intent = typeof intentValue === "string" && intentValue.trim()
     ? intentValue.trim()
@@ -465,7 +439,13 @@ export const searchMemory = async (
   const packConflicts = Array.isArray(contextPack?.conflicts) ? contextPack.conflicts : [];
 
   const canonStatuses = requestedCanonStatuses(body.canon_statuses);
-  let terms = safeSearchTerms(query);
+  const queryPlan = compileRetrievalQuery({
+    query,
+    currentTask: currentTaskInput,
+    requiredCapabilities,
+    mode: allowedTypedClasses.length > 0 ? "task_aware" : "query_only",
+  });
+  const terms = queryPlan.terms;
   let retrievalMode = "project_scoped_keyword_recency_legacy_until_m5_class_grant";
   let taskContext: JsonRecord | null = null;
   let policyMemory: JsonRecord[] = [];
@@ -474,7 +454,6 @@ export const searchMemory = async (
 
   if (typeof supabase.rpc === "function") {
     if (allowedTypedClasses.length > 0) {
-      terms = safeSearchTerms([query, currentTask ?? "", ...requiredCapabilities].join(" "));
       const { data: typedContext, error: typedContextError } = await supabase.rpc(
         "memory_task_context_v1",
         {
@@ -642,9 +621,22 @@ export const searchMemory = async (
     proposedRecords = data;
   }
 
-  const queryHash = await sha256(
-    `${namespace}:${canonicalProjectId}:${query}:${intent}:${actionMode}:${consequential}:${requiredCapabilities.join(",")}`,
-  );
+  const queryHash = await sha256(JSON.stringify({
+    schemaVersion: queryPlan.descriptor.schemaVersion,
+    namespace,
+    projectId: canonicalProjectId,
+    query: normalizeRetrievalText(query),
+    currentTask: normalizeRetrievalText(currentTask ?? ""),
+    intent,
+    actionMode,
+    consequential,
+    requiredCapabilities: [...new Set(requiredCapabilities)].sort(),
+    canonStatuses: [...canonStatuses].sort(),
+    maxItems,
+    includeProposed,
+    mode: queryPlan.descriptor.mode,
+    terms,
+  }));
   let retrievalLogId: string | undefined;
   try {
     const logTable = supabase.from("memory_retrieval_logs");
@@ -682,6 +674,7 @@ export const searchMemory = async (
             context_pack_has_conflicts: packConflicts.length > 0,
             returned_daily_context_pack: false,
             search_terms: terms.length,
+            retrieval_query_plan: queryPlan.descriptor,
             canon_statuses: canonStatuses,
             unscoped_components_omitted: true,
             retrieval_does_not_grant_authority: true,
@@ -749,6 +742,7 @@ export const searchMemory = async (
     approved_record_count: approvedCount,
     requested_canon_statuses: canonStatuses,
     retrieval_mode: retrievalMode,
+    retrieval_query_plan: queryPlan.descriptor,
     legacy_retrieval_mode: "project_scoped_keyword_recency",
     retrieval_reasoning_summary: retrievalMode === "m5_task_aware_bounded"
       ? "Pandora received only task-relevant, bounded, typed Memory already permitted by the exact project grant. Policy Memory is separated from advisory Memory and retrieval does not grant execution authority."
