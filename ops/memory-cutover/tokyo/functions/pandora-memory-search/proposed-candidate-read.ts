@@ -30,7 +30,9 @@ const SOURCES: Record<string, { review: string; intake: string; prefix: string }
   "projectos-post-task": { review: "projectos_outcome", intake: "projectos_evidence_candidate_v1", prefix: "projectos-evidence" },
 };
 
-export function validProposedReadInput(input: ProposedReadInput): boolean {
+export type CandidateReadScope = Omit<ProposedReadInput, "terms" | "maxItems">;
+
+export function validCandidateReadScope(input: CandidateReadScope): boolean {
   const p = input?.principal;
   return !!p && p.is_active === true && UUID.test(p.memory_user_id) &&
     [p.environment, p.issuer, p.audience, p.subject, p.owner_id, p.project_id, p.project_name]
@@ -38,7 +40,11 @@ export function validProposedReadInput(input: ProposedReadInput): boolean {
     Array.isArray(p.scopes) && p.scopes.includes("memory:read") &&
     ["real_life", "au"].includes(input.namespace) &&
     Array.isArray(p.allowed_namespaces) && p.allowed_namespaces.includes(input.namespace) &&
-    UUID.test(input.projectId) && PROJECT_KEY.test(input.projectKey) &&
+    UUID.test(input.projectId) && PROJECT_KEY.test(input.projectKey);
+}
+
+export function validProposedReadInput(input: ProposedReadInput): boolean {
+  return validCandidateReadScope(input) &&
     Number.isInteger(input.maxItems) && input.maxItems >= 1 && input.maxItems <= 50 &&
     Array.isArray(input.terms) && input.terms.length <= 12 &&
     input.terms.every(term => typeof term === "string" && term.length >= 3 && term.length <= 64);

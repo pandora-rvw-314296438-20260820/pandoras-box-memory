@@ -60,7 +60,8 @@ function bridgeUrl(target: PandoraMemoryProxyTarget = "bridge") {
 }
 
 function retrySafeAction(payload: Record<string, unknown>) {
-  return payload.action === "health" || payload.action === "search";
+  return payload.action === "health" || payload.action === "search" ||
+    payload.action === "read_candidate" || payload.action === "read_record";
 }
 
 function retryableBridgeStatus(status: number) {
@@ -97,7 +98,7 @@ export async function proxyPandoraMemoryRequest(
     return transportJsonResponse({ ok: false, error: "unauthorized" }, 401);
   }
 
-  // Only read-only health/search calls are retried. A lost write response is
+  // Only health, search and exact inspection reads are retried. A lost write response is
   // ambiguous even when the local fetch was aborted; never replay it here.
   const safeToRetry = retrySafeAction(payload);
   const maxAttempts = safeToRetry ? SAFE_READ_MAX_ATTEMPTS : 1;

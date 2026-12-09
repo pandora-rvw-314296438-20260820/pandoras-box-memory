@@ -3,7 +3,7 @@
   "version": "0.1.0-recovery",
   "private": true,
   "engines": {
-    "node": ">=22"
+    "node": "24.x"
   },
   "scripts": {
     "dev": "next dev",
@@ -11,7 +11,7 @@
     "start": "next start",
     "typecheck": "next typegen && tsc --noEmit",
     "test:browser": "node tests/browser/owner-access.browser.mjs",
-    "test": "node --test test/*.test.mjs test/*.test.cjs tests/auth-confirm-route.test.mjs tests/owner-access.test.mjs tests/owner-access-destination.test.mjs tests/memory-proposed-readback.test.mjs tests/memory-retrieval-query.test.mjs tests/memory-web-transport.test.mjs",
+    "test": "node --test test/*.test.mjs test/*.test.cjs tests/auth-confirm-route.test.mjs tests/owner-access.test.mjs tests/owner-access-destination.test.mjs tests/memory-proposed-readback.test.mjs tests/memory-retrieval-query.test.mjs tests/memory-plugin-inspection.test.mjs tests/memory-correction-target.test.mjs tests/memory-web-transport.test.mjs tests/memory-owner-transport.test.mjs",
     "verify:bridge-url": "node scripts/verify_projectos_bridge_url_contract.mjs",
     "verify:migration-authority": "node scripts/verify_migration_authority.mjs",
     "verify:growth-memory-context": "node scripts/verify_growth_memory_context_contract.mjs"

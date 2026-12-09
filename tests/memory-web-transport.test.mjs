@@ -103,6 +103,7 @@ function stream(chunks = [], { stall = false } = {}) {
 
 const routes = [
   ["pandora", "search", 64 * 1024],
+  ["pandora", "inspect", 16 * 1024],
   ["projectos", "search", 64 * 1024],
   ["pandora", "evidence-candidates", 16 * 1024],
   ["projectos", "evidence-candidates", 16 * 1024],
@@ -236,7 +237,7 @@ for (const [family, name, budget] of clients) {
   });
 
   test(`${family} proxy: only safe reads retry a transient status`, async () => {
-    for (const action of ["search", "health"]) {
+    for (const action of ["search", "health", ...(family === "pandora" ? ["read_candidate", "read_record"] : [])]) {
       const h = harness({ fetch: async (_url, _init, attempt) => attempt === 1
         ? json({ error: "temporarily_unavailable" }, 503) : json({ ok: true }) });
       const pending = client(h, family, name)(request(), { action });
@@ -487,4 +488,61 @@ test("MCP treats HTTP 200 internal/server RPC write errors as unknown outcomes, 
       assert.equal(h.timers.size, 0);
     }
   }
+});
+
+test("exact inspection routes preserve references and verified provider diagnostics", async () => {
+  for (const kind of ["candidate", "record"]) {
+    const id = "33333333-3333-4333-8333-333333333333";
+    const fingerprint = "a".repeat(64);
+    const fields = {
+      reference_kind: kind, namespace: "real_life", project_key: "memory",
+      ...(kind === "candidate" ? { candidate_id: id, expected_fingerprint: fingerprint }
+        : { record_id: id, expected_content_hash: fingerprint }),
+    };
+    const result = {
+      ok: true, found: true, status: "pending_review", fingerprint,
+      readback_verified: true, canonical_memory_written: false,
+      retrieval_does_not_grant_authority: true,
+    };
+    const h = harness({ fetch: async () => json(result) });
+    const response = await h.load(routePath("pandora", "inspect")).POST(request(JSON.stringify(fields)));
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), result);
+    const forwarded = JSON.parse(h.calls[0].init.body);
+    assert.equal(forwarded.action, `read_${kind}`);
+    assert.equal(forwarded[`${kind}_id`], id);
+    assert.equal(forwarded.project_key, "memory");
+    assert.equal("reference_kind" in forwarded, false);
+    assert.equal(h.calls[0].url, "https://xyefkykwuppbweabvvmk.supabase.co/functions/v1/pandora-memory-search");
+  }
+});
+
+test("exact inspection rejects mutation actions, mixed references and unknown variants before dispatch", async () => {
+  for (const body of [
+    { reference_kind: "history" },
+    { reference_kind: "candidate", action: "submit_evidence_candidate" },
+    { reference_kind: "candidate", record_id: "foreign" },
+    { reference_kind: "record", candidate_id: "foreign" },
+    { reference_kind: "record", can_approve: true },
+  ]) {
+    const h = harness();
+    const response = await h.load(routePath("pandora", "inspect")).POST(request(JSON.stringify(body)));
+    assert.equal(response.status, 400);
+    assert.equal(h.calls.length, 0);
+  }
+});
+
+test("exact inspection transient failure retries the same reference without declaring an unknown mutation", async () => {
+  const body = { reference_kind: "candidate", namespace: "real_life", project_key: "memory", candidate_id: "33333333-3333-4333-8333-333333333333" };
+  const h = harness({ fetch: async (_url, _init, attempt) => attempt === 1
+    ? json({ ok: false, error: "storage_unavailable" }, 503)
+    : json({ ok: true, found: true, status: "pending_review" }) });
+  const pending = h.load(routePath("pandora", "inspect")).POST(request(JSON.stringify(body)));
+  await h.advance(125);
+  const response = await pending;
+  assert.equal(response.status, 200);
+  assert.equal("outcome_unknown" in await response.json(), false);
+  assert.equal(h.calls.length, 2);
+  assert.equal(h.calls[0].init.body, h.calls[1].init.body);
+  assert.equal(h.timers.size, 0);
 });

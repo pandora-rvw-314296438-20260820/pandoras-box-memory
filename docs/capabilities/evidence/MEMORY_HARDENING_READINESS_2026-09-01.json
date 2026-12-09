@@ -22,6 +22,14 @@
       "purpose": "Pandora-native Memory health, exact-project search, review-gated evidence intake and verified decision lineage under Vercel OIDC; source-only until separately deployed and provider-read back"
     },
     {
+      "slug": "pandora-memory-owner-review",
+      "purpose": "Tokyo-native owner snapshot, exact-content review and immutable receipt under independently verified workload and human identity; source authority only until exact-target migration, scoped binding activation and authenticated provider acceptance are proved",
+      "sourceEntrypoint": "supabase/functions/pandora-memory-owner-review/index.ts",
+      "deploymentEntrypoint": "ops/memory-cutover/tokyo/functions/pandora-memory-owner-review/index.ts",
+      "deploymentTarget": "xyefkykwuppbweabvvmk",
+      "sourceEvidence": "docs/capabilities/evidence/PANDORA_MEMORY_OWNER_LIFECYCLE_SOURCE_2026-12-09.json"
+    },
+    {
       "slug": "pandora-memory-search",
       "purpose": "Pandora-native search-only Memory health and exact-project search under Vercel OIDC for mcpmaster plan context; every other action fails closed with action_not_allowed; source-only until separately deployed and provider-read back"
     },
@@ -116,6 +124,21 @@
         "rollbackAuthorizedByThisRecord": false,
         "rollbackNote": "edgeDeletionAuthorized remains false; any rollback deletion of pandora-memory-search requires its own Owner-approved governed plan"
       }
+    },
+    {
+      "observedAt": "2026-12-09T20:42:48+08:00",
+      "slug": "pandora-memory-owner-review",
+      "disposition": "canonical_source_addition",
+      "runtimePrincipal": "pandora-mcpmaster-production",
+      "deploymentTarget": "xyefkykwuppbweabvvmk",
+      "humanVerifierTarget": "ezevdupejriywcwqaskl",
+      "authorityScope": "source registration; release approval and live acceptance remain separate evidence",
+      "productionDeploymentAuthorizedByThisRecord": false,
+      "schemaMutationAuthorizedByThisRecord": false,
+      "bindingOrGrantActivationAuthorizedByThisRecord": false,
+      "edgeDeletionAuthorizedByThisRecord": false,
+      "providerReadbackRequiredBeforeActivation": true,
+      "sourceEvidence": "docs/capabilities/evidence/PANDORA_MEMORY_OWNER_LIFECYCLE_SOURCE_2026-12-09.json"
     }
   ]
 }

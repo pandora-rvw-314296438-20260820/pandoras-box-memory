@@ -161,6 +161,9 @@ const evidenceSensitiveReason = (value: unknown): string | null => {
       }
     }
     if (typeof entry === "string") {
+      // This field is an exact UUID precondition, validated before scanning.
+      // Numeric UUID groups must not be mistaken for a free-text phone number.
+      if (key === "correction_of" && EVIDENCE_UUID_PATTERN.test(entry)) return null;
       return evidencePrivacyTextReason(entry);
     }
     if (Array.isArray(entry)) {
@@ -261,6 +264,42 @@ const parseEvidenceProvenance = (value: unknown): JsonRecord | null => {
   return output;
 };
 
+type EvidenceCorrection = {
+  correction_of: string;
+  correction_expected_content_hash: string;
+  correction_expected_version: number;
+};
+
+// Corrections propose a new reviewed record. The target identity and its
+// current revision are an indivisible precondition, never a target mutation.
+const parseEvidenceCorrection = (value: JsonRecord): EvidenceCorrection | null | false => {
+  const keys = ["correction_of", "correction_expected_content_hash", "correction_expected_version"];
+  const present = keys.filter((key) => Object.prototype.hasOwnProperty.call(value, key)).length;
+  if (present === 0) return null;
+  if (
+    present !== keys.length ||
+    typeof value.correction_of !== "string" || !EVIDENCE_UUID_PATTERN.test(value.correction_of) ||
+    typeof value.correction_expected_content_hash !== "string" ||
+    !/^[a-f0-9]{64}$/.test(value.correction_expected_content_hash) ||
+    typeof value.correction_expected_version !== "number" ||
+    !Number.isInteger(value.correction_expected_version) ||
+    value.correction_expected_version < 1 || value.correction_expected_version > 2_147_483_647
+  ) return false;
+  return {
+    correction_of: value.correction_of.toLowerCase(),
+    correction_expected_content_hash: value.correction_expected_content_hash,
+    correction_expected_version: value.correction_expected_version,
+  };
+};
+
+type CorrectionTargetRequest = EvidenceCorrection & { namespace: string; project_id: string };
+type CorrectionTargetReader = {
+  readCorrectionTarget?: (request: CorrectionTargetRequest) => Promise<{
+    data: JsonRecord | null;
+    error: unknown;
+  }>;
+};
+
 // Exactly what is (or is about to be) persisted for one evidence candidate.
 // Review-queue reconciliation is always driven from this, never from a fresh
 // submission, so a healed orphan mirrors the row that actually exists.
@@ -277,6 +316,7 @@ type EvidenceSnapshot = {
   canonicalProjectKey: string;
   idempotencyKey: string;
   fingerprint: string;
+  correction: EvidenceCorrection | null;
 };
 
 // Rebuild the snapshot of an already-persisted candidate from its own stored
@@ -299,10 +339,11 @@ const storedEvidenceSnapshot = (
     ? metadata.idempotency_key
     : null;
   const fingerprint = typeof metadata.fingerprint === "string" ? metadata.fingerprint : null;
+  const correction = parseEvidenceCorrection(metadata);
   if (
     !summary || !proofStage || !evidenceKind || !EVIDENCE_KINDS.has(evidenceKind) || !claim || !projectId || !projectKey ||
-    !idempotencyKey || !fingerprint || metadata.evidence_refs === undefined ||
-    metadata.provenance === undefined
+    !idempotencyKey || !fingerprint || !/^[a-f0-9]{64}$/.test(fingerprint) || metadata.evidence_refs === undefined ||
+    metadata.provenance === undefined || correction === false
   ) {
     return null;
   }
@@ -319,6 +360,7 @@ const storedEvidenceSnapshot = (
     canonicalProjectKey: projectKey,
     idempotencyKey,
     fingerprint,
+    correction,
   };
 };
 
@@ -393,6 +435,7 @@ const ensureEvidenceReviewItem = async (
         projectKey: snapshot.canonicalProjectKey,
         proofStage: snapshot.proofStage,
         evidenceKind: snapshot.evidenceKind,
+        ...(snapshot.correction ?? {}),
       },
       audit_metadata: {
         schemaVersion: 1,
@@ -401,6 +444,7 @@ const ensureEvidenceReviewItem = async (
         reviewRequired: true,
         idempotencyKey: snapshot.idempotencyKey,
         fingerprint: snapshot.fingerprint,
+        ...(snapshot.correction ?? {}),
       },
       append_only: true,
       proposed_operation: "append",
@@ -458,9 +502,19 @@ export const submitEvidenceCandidate = async (
     "evidence_refs",
     "provenance",
     "idempotency_key",
+    "correction_of",
+    "correction_expected_content_hash",
+    "correction_expected_version",
   ]);
   if (Object.keys(body).some((key) => !allowedKeys.has(key))) {
     return respond({ ok: false, error: "unexpected_field" }, 400);
+  }
+  const correction = parseEvidenceCorrection(body);
+  if (correction === false) {
+    return respond({ ok: false, error: "correction_precondition_invalid" }, 400);
+  }
+  if (correction && !principal.scopes.includes("memory:read")) {
+    return respond({ ok: false, error: "scope_not_allowed" }, 403);
   }
 
   const namespace = boundedEvidenceText(body.namespace, 64);
@@ -529,6 +583,7 @@ export const submitEvidenceCandidate = async (
     evidence_refs: evidenceRefs,
     provenance,
     idempotency_key: idempotencyKey,
+    ...(correction ?? {}),
   };
   const sensitiveReason = evidenceSensitiveReason(sanitized);
   if (sensitiveReason) {
@@ -566,7 +621,7 @@ export const submitEvidenceCandidate = async (
   const canonicalProjectKey = boundProject.project_key;
   const { data: projectGrant, error: projectGrantError } = await admin
     .from("pandora_project_grants")
-    .select("project_id,allowed_record_types")
+    .select("project_id,allowed_record_types,can_read")
     .eq("principal_key", PRINCIPAL_KEY)
     .eq("project_id", canonicalProjectId)
     .eq("environment", principal.environment)
@@ -579,6 +634,9 @@ export const submitEvidenceCandidate = async (
     return respond({ ok: false, error: "project_grant_lookup_failed" }, 500);
   }
   if (!projectGrant?.project_id) {
+    return respond({ ok: false, error: "project_not_allowed" }, 403);
+  }
+  if (correction && (projectGrant.can_read !== true || !Array.isArray(projectGrant.allowed_record_types))) {
     return respond({ ok: false, error: "project_not_allowed" }, 403);
   }
 
@@ -596,23 +654,9 @@ export const submitEvidenceCandidate = async (
     evidence_refs: evidenceRefs,
     provenance,
     idempotency_key: idempotencyKey,
+    ...(correction ?? {}),
   }));
   const now = new Date().toISOString();
-
-  const incomingSnapshot: EvidenceSnapshot = {
-    namespace,
-    sourceRef,
-    summary,
-    proofStage,
-    evidenceKind,
-    claim,
-    evidenceRefs,
-    provenance,
-    canonicalProjectId,
-    canonicalProjectKey,
-    idempotencyKey,
-    fingerprint,
-  };
 
   let candidateId: string | null = null;
   let candidateCreated = false;
@@ -646,6 +690,37 @@ export const submitEvidenceCandidate = async (
   }
 
   if (!candidateId) {
+    if (correction) {
+      // Only adapters that bind this exact read to the authenticated write
+      // transaction may accept corrections. Do not emulate it with an unlocked
+      // broad Supabase table read on older deployments.
+      const targetReader = admin as AdminClient & CorrectionTargetReader;
+      if (typeof targetReader.readCorrectionTarget !== "function") {
+        return respond({ ok: false, error: "correction_capture_unavailable" }, 503);
+      }
+      const { data: target, error: targetError } = await targetReader.readCorrectionTarget({
+        ...correction,
+        namespace,
+        project_id: canonicalProjectId,
+      });
+      if (targetError) {
+        return respond({ ok: false, error: "correction_target_lookup_failed" }, 503);
+      }
+      if (
+        !target || target.id !== correction.correction_of ||
+        target.user_id !== principal.memory_user_id || target.namespace !== namespace ||
+        target.project_id !== canonicalProjectId || target.is_active !== true ||
+        typeof target.canon_status !== "string" || !["hard_canon", "soft_canon"].includes(target.canon_status) ||
+        typeof target.approved_by !== "string" || !target.approved_by.trim() ||
+        typeof target.approved_at !== "string" || !Number.isFinite(Date.parse(target.approved_at)) ||
+        target.revoked_at !== null || target.superseded_at !== null || target.superseded_by !== null ||
+        target.content_hash !== correction.correction_expected_content_hash ||
+        target.lifecycle_version !== correction.correction_expected_version ||
+        typeof target.record_type !== "string" || !projectGrant.allowed_record_types.includes(target.record_type)
+      ) {
+        return respond({ ok: false, error: "correction_target_precondition_failed" }, 409);
+      }
+    }
     const candidate = {
       user_id: principal.memory_user_id,
       namespace,
@@ -680,6 +755,7 @@ export const submitEvidenceCandidate = async (
         provenance,
         idempotency_key: idempotencyKey,
         fingerprint,
+        ...(correction ?? {}),
         privacy_policy: "metadata_only_v2_fail_closed",
         privacy_scan_version: EVIDENCE_PRIVACY_SCAN_VERSION,
         privacy_scan_passed: true,
@@ -709,34 +785,43 @@ export const submitEvidenceCandidate = async (
     }
 
     if (insertedCandidate?.id) {
-      candidateId = insertedCandidate.id;
       candidateCreated = true;
-      persistedSnapshot = incomingSnapshot;
-    } else {
-      // Lost the unique race: adopt the winner's stored row and, as above,
-      // reconcile its queue item before judging the conflict.
-      const { data: racedCandidate, error: racedCandidateError } = await admin
-        .from("memory_capture_candidates")
-        .select("id,summary,metadata")
-        .eq("user_id", principal.memory_user_id)
-        .eq("namespace", namespace)
-        .eq("source", EVIDENCE_SOURCE)
-        .eq("source_ref", sourceRef)
-        .maybeSingle();
-      if (racedCandidateError || !racedCandidate?.id) {
-        return respond({ ok: false, error: "candidate_recovery_failed" }, 500);
-      }
-      persistedSnapshot = storedEvidenceSnapshot(racedCandidate, namespace, sourceRef);
-      if (!persistedSnapshot) {
-        console.error("pandora_evidence_candidate_unreadable", sourceRef);
-        return respond({ ok: false, error: "candidate_reconcile_failed" }, 500);
-      }
-      candidateId = racedCandidate.id;
     }
+
+    // INSERT returns an identity, not the persisted content. Read the exact
+    // scoped row for both a fresh insert and a lost unique race. The receipt
+    // must bind to storage, never to a copy of the submitted request.
+    const { data: storedCandidate, error: storedCandidateError } = await admin
+      .from("memory_capture_candidates")
+      .select("id,summary,metadata")
+      .eq("user_id", principal.memory_user_id)
+      .eq("namespace", namespace)
+      .eq("source", EVIDENCE_SOURCE)
+      .eq("source_ref", sourceRef)
+      .maybeSingle();
+    if (
+      storedCandidateError || !storedCandidate?.id ||
+      (insertedCandidate?.id && storedCandidate.id !== insertedCandidate.id)
+    ) {
+      return respond({ ok: false, error: "candidate_recovery_failed" }, 500);
+    }
+    persistedSnapshot = storedEvidenceSnapshot(storedCandidate, namespace, sourceRef);
+    if (!persistedSnapshot) {
+      console.error("pandora_evidence_candidate_unreadable", sourceRef);
+      return respond({ ok: false, error: "candidate_reconcile_failed" }, 500);
+    }
+    candidateId = storedCandidate.id;
   }
 
   if (!candidateId || !persistedSnapshot) {
     return respond({ ok: false, error: "candidate_recovery_failed" }, 500);
+  }
+  if (
+    persistedSnapshot.canonicalProjectId !== canonicalProjectId ||
+    persistedSnapshot.canonicalProjectKey !== canonicalProjectKey ||
+    persistedSnapshot.idempotencyKey !== idempotencyKey
+  ) {
+    return respond({ ok: false, error: "candidate_reconcile_failed" }, 500);
   }
 
   // Reconcile the review queue against whatever is actually persisted. This runs
@@ -762,13 +847,15 @@ export const submitEvidenceCandidate = async (
     ok: true,
     candidate_id: candidateId,
     review_item_id: reviewItemId,
+    fingerprint: persistedSnapshot.fingerprint,
     status: "pending_review",
-    idempotency_key: idempotencyKey,
-    namespace,
-    project_id: canonicalProjectId,
-    project_key: canonicalProjectKey,
-    proof_stage: proofStage,
-    evidence_kind: evidenceKind,
+    idempotency_key: persistedSnapshot.idempotencyKey,
+    namespace: persistedSnapshot.namespace,
+    project_id: persistedSnapshot.canonicalProjectId,
+    project_key: persistedSnapshot.canonicalProjectKey,
+    proof_stage: persistedSnapshot.proofStage,
+    evidence_kind: persistedSnapshot.evidenceKind,
+    ...(persistedSnapshot.correction ?? {}),
     deduplicated: !(candidateCreated || reviewCreated),
     created_at: candidateCreated || reviewCreated ? now : null,
     canonical_memory_written: false,

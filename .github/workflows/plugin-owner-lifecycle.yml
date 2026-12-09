@@ -1,0 +1,176 @@
+name: Memory owner lifecycle
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'ops/memory-cutover/tokyo/migrations/*plugin*'
+      - 'tests/plugin-owner-lifecycle/**'
+      - 'scripts/test_plugin_owner_lifecycle.py'
+      - 'ops/memory-cutover/tokyo/functions/pandora-memory-search/**'
+      - 'ops/memory-cutover/tokyo/functions/pandora-memory-evidence/**'
+      - 'tests/memory-plugin-native-queries.mjs'
+      - 'tests/memory-plugin-native-reads.py'
+      - 'ops/memory-cutover/tokyo/functions/pandora-memory-owner-review/**'
+      - 'tests/memory-owner-native-driver.*'
+      - '.github/workflows/plugin-owner-lifecycle.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'ops/memory-cutover/tokyo/migrations/*plugin*'
+      - 'tests/plugin-owner-lifecycle/**'
+      - 'scripts/test_plugin_owner_lifecycle.py'
+      - 'ops/memory-cutover/tokyo/functions/pandora-memory-search/**'
+      - 'ops/memory-cutover/tokyo/functions/pandora-memory-evidence/**'
+      - 'tests/memory-plugin-native-queries.mjs'
+      - 'tests/memory-plugin-native-reads.py'
+      - 'ops/memory-cutover/tokyo/functions/pandora-memory-owner-review/**'
+      - 'tests/memory-owner-native-driver.*'
+      - '.github/workflows/plugin-owner-lifecycle.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: memory-owner-lifecycle-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tokyo-edge-types:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - name: Check out exact source
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          ref: ${{ env.EXPECTED_SHA }}
+          persist-credentials: false
+      - name: Verify exact source checkout
+        run: test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+      - name: Set up pinned Deno
+        uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2.0.5
+        with:
+          deno-version: v2.4.3
+      - name: Type-check Tokyo owner review
+        run: >-
+          deno check --node-modules-dir=none
+          --config ops/memory-cutover/tokyo/functions/pandora-memory-owner-review/deno.json
+          ops/memory-cutover/tokyo/functions/pandora-memory-owner-review/index.ts
+      - name: Type-check Tokyo evidence intake
+        run: >-
+          deno check --node-modules-dir=none
+          --config ops/memory-cutover/tokyo/functions/pandora-memory-evidence/deno.json
+          ops/memory-cutover/tokyo/functions/pandora-memory-evidence/index.ts
+      - name: Type-check Tokyo search and inspection
+        run: >-
+          deno check --node-modules-dir=none
+          --config ops/memory-cutover/tokyo/functions/pandora-memory-search/deno.json
+          ops/memory-cutover/tokyo/functions/pandora-memory-search/index.ts
+  postgres-owner-lifecycle:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - name: Check out exact source
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          ref: ${{ env.EXPECTED_SHA }}
+          persist-credentials: false
+      - name: Verify exact source checkout
+        run: test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+      # A bridge-network service reports its container address through
+      # inet_server_addr(), even when the client uses a published loopback port.
+      # Keep every harness's server-loopback guard by binding the actual server
+      # to loopback on the runner's network. This database is disposable only.
+      - name: Start loopback-only PostgreSQL 17.11 fixture
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_DB: plugin_owner_lifecycle_test
+          POSTGRES_PASSWORD: plugin_owner_fixture_only
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import socket
+          with socket.socket() as listener:
+              listener.bind(('127.0.0.1', 55432))
+          PY
+          docker run --detach \
+            --cidfile "$RUNNER_TEMP/pandora-owner-fixture.cid" \
+            --network host \
+            --env POSTGRES_USER --env POSTGRES_DB --env POSTGRES_PASSWORD \
+            postgres:17.11 postgres -c listen_addresses=127.0.0.1 -c port=55432
+          container_id="$(cat "$RUNNER_TEMP/pandora-owner-fixture.cid")"
+          for attempt in $(seq 1 30); do
+            if [[ "$(docker inspect --format '{{.State.Running}}' "$container_id")" != true ]]; then
+              docker logs --tail 40 "$container_id"
+              exit 1
+            fi
+            if docker exec "$container_id" pg_isready \
+              --host=127.0.0.1 --port=55432 --username=postgres \
+              --dbname=plugin_owner_lifecycle_test; then
+              exit 0
+            fi
+            sleep 1
+          done
+          docker logs --tail 40 "$container_id"
+          exit 1
+      - name: Install pinned PostgreSQL test driver
+        run: python3 -m pip install 'psycopg[binary]==3.3.10'
+      - name: Verify and record exact disposable database identity
+        env:
+          PGPASSWORD: plugin_owner_fixture_only
+          MEMORY_NATIVE_READ_TEST_DSN: host=127.0.0.1 port=55432 user=postgres dbname=plugin_owner_lifecycle_test
+        run: |
+          python3 - <<'PY'
+          import ipaddress
+          import json
+          import os
+          import psycopg
+          from psycopg.rows import dict_row
+
+          with psycopg.connect(os.environ['MEMORY_NATIVE_READ_TEST_DSN'],
+                               connect_timeout=5, row_factory=dict_row) as connection:
+              identity = connection.execute(
+                  "SELECT current_database() AS database, current_user AS actor, "
+                  "host(inet_server_addr()) AS server_address, inet_server_port() AS server_port, "
+                  "current_setting('server_version') AS server_version, "
+                  "current_setting('server_version_num')::integer AS server_version_num"
+              ).fetchone()
+          print(json.dumps(identity, sort_keys=True))
+          if (identity['database'] != 'plugin_owner_lifecycle_test'
+                  or identity['actor'] != 'postgres'
+                  or not ipaddress.ip_address(identity['server_address']).is_loopback
+                  or identity['server_port'] != 55432
+                  or identity['server_version_num'] != 170011):
+              raise RuntimeError('Exact loopback PostgreSQL 17.11 fixture required')
+          PY
+      - name: Set up Node 24 for actual source query extraction
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '24'
+      # This harness rolls back schema, roles and rows. The following owner
+      # harness needs the same empty database and then proves durable commits.
+      - name: Prove exact native reads and correction target isolation
+        env:
+          PGPASSWORD: plugin_owner_fixture_only
+          MEMORY_NATIVE_READ_TEST_DSN: host=127.0.0.1 port=55432 user=postgres dbname=plugin_owner_lifecycle_test
+        run: python3 tests/memory-plugin-native-reads.py
+      - name: Prove owner identity, atomic review, replay and correction races
+        env:
+          PGPASSWORD: plugin_owner_fixture_only
+        run: python3 scripts/test_plugin_owner_lifecycle.py --dsn 'host=127.0.0.1 port=55432 user=postgres dbname=plugin_owner_lifecycle_test'
+      - name: Install exact Edge PostgreSQL driver in disposable test directory
+        run: npm install --prefix "$RUNNER_TEMP/pandora-owner-driver-test" --no-save --ignore-scripts --no-package-lock --no-audit --no-fund postgres@3.4.7
+      - name: Prove actual owner transport and driver commit boundaries
+        env:
+          PGPASSWORD: plugin_owner_fixture_only
+        run: PANDORA_POSTGRES_TEST_DIR="$RUNNER_TEMP/pandora-owner-driver-test/node_modules/postgres" python3 tests/memory-owner-native-driver.py --dsn 'host=127.0.0.1 port=55432 user=postgres dbname=plugin_owner_lifecycle_test'
+      - name: Remove only the disposable fixture container and volume
+        if: always()
+        run: |
+          if [[ -s "$RUNNER_TEMP/pandora-owner-fixture.cid" ]]; then
+            docker rm --force --volumes "$(cat "$RUNNER_TEMP/pandora-owner-fixture.cid")"
+          fi

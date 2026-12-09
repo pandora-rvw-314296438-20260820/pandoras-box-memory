@@ -1,6 +1,8 @@
 
 import postgres from "npm:postgres@3.4.7";
 import { readProposedCandidatesWith, type ProposedReadInput } from "./proposed-candidate-read.ts";
+import { readCandidateReceiptWith, type CandidateReceiptInput } from "./candidate-receipt.ts";
+import { readRecordWith, type RecordReadInput } from "./record-read.ts";
 const target="https://xyefkykwuppbweabvvmk.supabase.co";
 if(Deno.env.get("SUPABASE_URL")!==target) throw new Error("MEMORY_TARGET_DENIED");
 const url=Deno.env.get("SUPABASE_DB_URL");
@@ -45,4 +47,6 @@ function rpc(name:string,a:any){return run(async(tx:any)=>{
  throw new Error("MEMORY_RPC_DENIED");
  });}
 const readProposedCandidates=(input:ProposedReadInput)=>run((tx:any)=>readProposedCandidatesWith(tx,input));
-export const client={supabaseUrl:target,from,rpc,readProposedCandidates};
+const readCandidateReceipt=(input:CandidateReceiptInput)=>run((tx:any)=>readCandidateReceiptWith(tx,input));
+const readRecord=(input:RecordReadInput)=>run((tx:any)=>readRecordWith(tx,input));
+export const client={supabaseUrl:target,from,rpc,readProposedCandidates,readCandidateReceipt,readRecord};
