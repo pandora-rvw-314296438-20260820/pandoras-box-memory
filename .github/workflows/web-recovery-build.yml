@@ -5,13 +5,29 @@ on:
     paths:
       - 'app/**'
       - 'lib/**'
+      - 'components/**'
+      - 'test/**'
+      - 'tests/**'
       - 'package.json'
+      - 'package-lock.json'
       - 'tsconfig.json'
       - 'next.config.ts'
       - 'next-env.d.ts'
       - '.github/workflows/web-recovery-build.yml'
   push:
-    branches: [recovery/deployable-web-v1]
+    branches: [main, recovery/deployable-web-v1]
+    paths:
+      - 'app/**'
+      - 'lib/**'
+      - 'components/**'
+      - 'test/**'
+      - 'tests/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'tsconfig.json'
+      - 'next.config.ts'
+      - 'next-env.d.ts'
+      - '.github/workflows/web-recovery-build.yml'
 
 permissions:
   contents: read
@@ -19,19 +35,39 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          ref: ${{ env.EXPECTED_SHA }}
+          persist-credentials: false
+      - name: Verify exact source
+        run: test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '24'
           cache: npm
-          cache-dependency-path: package.json
-      - name: Install
-        run: npm install --no-audit --no-fund
+          cache-dependency-path: package-lock.json
+      - name: Install exact dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Exercise current behavior
+        run: npm test
+      - name: Verify fixed bridge targets and read-only retry policy
+        run: npm run verify:bridge-url
+      - name: Reject literal secrets in runtime source
+        run: bash scripts/check_no_literal_secrets.sh
+      - name: Audit production dependencies
+        run: npm audit --omit=dev --audit-level=high
       - name: Typecheck
         run: npm run typecheck
       - name: Build
         env:
-          NEXT_PUBLIC_SUPABASE_URL: https://ivmvufhcsezyhczzondn.supabase.co
+          NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
           NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_placeholder
         run: npm run build
+      - name: Install browser for fixture journeys
+        run: npx playwright install --with-deps chromium
+      - name: Exercise desktop and mobile owner access
+        run: npm run test:browser

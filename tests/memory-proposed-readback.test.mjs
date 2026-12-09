@@ -180,6 +180,7 @@ test("canonical and deployed search source stay aligned", async () => {
 // Exercise the real proxy with an isolated virtual clock. No real request,
 // production credentials, Next server, or wall-clock delay is involved.
 const proxySource = await readFile(new URL("../lib/services/pandora-memory-bridge-client.ts", import.meta.url), "utf8");
+const transportSource = await readFile(new URL("../lib/http/bounded-transport.ts", import.meta.url), "utf8");
 function proxyHarness(steps, { formerBudget = false } = {}) {
   let now = 0;
   let sequence = 0;
@@ -220,7 +221,7 @@ function proxyHarness(steps, { formerBudget = false } = {}) {
         init.signal.removeEventListener("abort", abort);
         resolve(new Response(step.body ?? '{"ok":true}', {
           status: step.status ?? 200,
-          headers: step.headers,
+          headers: { "content-type": "application/json", ...step.headers },
         }));
       }, step.delay);
       const abort = () => {
@@ -235,14 +236,17 @@ function proxyHarness(steps, { formerBudget = false } = {}) {
   };
   let executable = proxySource
     .replace(/^import .* from "next\/server";\r?\n/, "")
+    .replace(/import \{[\s\S]*?\} from "@\/lib\/http\/bounded-transport";\r?\n/, "")
     .replace("export async function proxyPandoraMemoryRequest", "async function proxyPandoraMemoryRequest");
   if (formerBudget) executable = executable.replace(/const TIMEOUT_MS = [0-9_]+;/, "const TIMEOUT_MS = 8_000;");
   const context = vm.createContext({
-    NextResponse, Date: ClockDate, Error, URL, TextEncoder, TextDecoder,
+    NextResponse, Response, Headers, Date: ClockDate, Error, URL, TextEncoder, TextDecoder,
     Uint8Array, AbortController, process: { env: {} }, fetch,
     setTimeout: setTimer, clearTimeout: clearTimer,
   });
-  vm.runInContext(stripTypeScriptTypes(executable), context);
+  // Keep the real stream/deadline helper on the same deterministic clock.
+  const transportExecutable = transportSource.replace(/^export /gm, "");
+  vm.runInContext(stripTypeScriptTypes(`${transportExecutable}\n${executable}`), context);
   return {
     calls, timers, advance,
     request(payload, options = { target: "search" }) {

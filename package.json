@@ -9,7 +9,9 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "next typegen && tsc --noEmit",
+    "test:browser": "node tests/browser/owner-access.browser.mjs",
+    "test": "node --test test/*.test.mjs test/*.test.cjs tests/auth-confirm-route.test.mjs tests/owner-access.test.mjs tests/owner-access-destination.test.mjs tests/memory-proposed-readback.test.mjs tests/memory-retrieval-query.test.mjs tests/memory-web-transport.test.mjs",
     "verify:bridge-url": "node scripts/verify_projectos_bridge_url_contract.mjs",
     "verify:migration-authority": "node scripts/verify_migration_authority.mjs",
     "verify:growth-memory-context": "node scripts/verify_growth_memory_context_contract.mjs"
@@ -25,6 +27,7 @@
     "@types/node": "^24.0.0",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
+    "playwright": "1.62.1",
     "typescript": "^5.9.0"
   }
 }

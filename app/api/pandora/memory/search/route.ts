@@ -1,7 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
+import {
+  readRequestJson,
+  requestBodyErrorResponse,
+  workloadToken,
+} from "@/lib/http/bounded-transport";
 import { proxyPandoraMemoryRequest } from "@/lib/services/pandora-memory-bridge-client";
 
 export const dynamic = "force-dynamic";
+
+const MAX_BODY_BYTES = 64 * 1024;
 
 const ALLOWED_KEYS = new Set([
   "namespace",
@@ -27,11 +34,16 @@ const ALLOWED_KEYS = new Set([
 ]);
 
 export async function POST(request: NextRequest) {
-  const body = await request.json().catch(() => null);
-  if (!body || typeof body !== "object" || Array.isArray(body)) {
-    return NextResponse.json({ ok: false, error: "invalid_json" }, {
-      status: 400,
-    });
+  // Check credential presence before consuming a potentially unbounded body.
+  // The upstream boundary still verifies identity, scope and project grants.
+  if (!workloadToken(request)) {
+    return NextResponse.json({ ok: false, error: "unauthorized" }, { status: 401 });
+  }
+  let body: Record<string, unknown>;
+  try {
+    body = await readRequestJson(request, MAX_BODY_BYTES);
+  } catch (error) {
+    return requestBodyErrorResponse(error);
   }
 
   const payload = Object.fromEntries(

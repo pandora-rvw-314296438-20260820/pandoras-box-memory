@@ -5,8 +5,15 @@ on:
   pull_request:
     paths:
       - 'app/api/projectos/memory/evidence-candidates/**'
+      - 'app/api/pandora/memory/evidence-candidates/**'
+      - 'app/api/projectos/memory/search/**'
       - 'app/api/pandora/memory/search/**'
+      - 'app/api/mcp/**'
+      - 'lib/http/**'
       - 'lib/services/pandora-memory-bridge-client.ts'
+      - 'lib/services/projectos-memory-bridge-client.ts'
+      - 'tests/memory-web-transport.test.mjs'
+      - 'tests/memory-retrieval-query.test.mjs'
       - 'supabase/functions/pandora-projectos-bridge/**'
       - 'supabase/functions/pandora-memory-bridge/**'
       - 'supabase/functions/pandora-memory-search/**'
@@ -24,8 +31,15 @@ on:
       - main
     paths:
       - 'app/api/projectos/memory/evidence-candidates/**'
+      - 'app/api/pandora/memory/evidence-candidates/**'
+      - 'app/api/projectos/memory/search/**'
       - 'app/api/pandora/memory/search/**'
+      - 'app/api/mcp/**'
+      - 'lib/http/**'
       - 'lib/services/pandora-memory-bridge-client.ts'
+      - 'lib/services/projectos-memory-bridge-client.ts'
+      - 'tests/memory-web-transport.test.mjs'
+      - 'tests/memory-retrieval-query.test.mjs'
       - 'supabase/functions/pandora-projectos-bridge/**'
       - 'supabase/functions/pandora-memory-bridge/**'
       - 'supabase/functions/pandora-memory-search/**'
@@ -83,6 +97,9 @@ jobs:
       - name: Exercise proposed evidence isolation and default exclusion
         run: node --test tests/memory-proposed-readback.test.mjs
 
+      - name: Exercise bounded web transport and task-aware query compilation
+        run: node --test tests/memory-web-transport.test.mjs tests/memory-retrieval-query.test.mjs
+
       - name: Exercise the pinned Edge driver JSONB binding
         run: |
           npm install --prefix "$RUNNER_TEMP/pandora-evidence-driver-test" --no-save --ignore-scripts --no-package-lock --no-audit --no-fund postgres@3.4.7
@@ -99,6 +116,6 @@ jobs:
 
       - name: Build web boundary
         env:
-          NEXT_PUBLIC_SUPABASE_URL: https://ivmvufhcsezyhczzondn.supabase.co
+          NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
           NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_placeholder
         run: npm run build

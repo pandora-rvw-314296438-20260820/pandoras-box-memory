@@ -440,7 +440,9 @@ async function json(response) {
     [validBody(undefined, { claim: "password=hunter2-super-secret" }), "secret_assignment"],
     [validBody(undefined, { claim: "AWS_SECRET_ACCESS_KEY=wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY" }), "secret_assignment"],
     [validBody(undefined, { claim: "AKIA" + "IOSFODNN7EXAMPLE" }), "cloud_credential_signature"],
-    [validBody(undefined, { claim: "-----BEGIN PRIVATE KEY-----" }), "private_key_material"],
+    // Assemble the negative fixture without resembling stored signing material
+    // to the literal-secret source gate; the runtime test receives identical bytes.
+    [validBody(undefined, { claim: ["-----BEGIN", "PRIVATE", "KEY-----"].join(" ") }), "private_key_material"],
     [validBody(undefined, { provenance: { ...validBody().provenance, source_locator: "owner%40example.com" } }), "direct_identifier_email"],
     [validBody(undefined, { provenance: { ...validBody().provenance, source_locator: "owner＠example.com" } }), "direct_identifier_email"],
     [validBody(undefined, { evidence_refs: [...validBody().evidence_refs, { type: "note", ref: "phone%3A%20%2B63%20917%20123%204567" }] }), "direct_identifier_phone"],

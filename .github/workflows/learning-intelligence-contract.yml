@@ -4,7 +4,10 @@ on:
   pull_request:
     paths:
       - "supabase/functions/pandora-projectos-learning/**"
+      - "supabase/functions/pandora-projectos-bridge/index.ts"
       - "docs/capabilities/evidence/LEARNING_INTELLIGENCE_CONTRACT_2026-09-01.md"
+      - "docs/capabilities/evidence/VISIBLE_CREATION_MEMORY_EVIDENCE_CONTRACT_2026-09-02.md"
+      - "recovery/evidence/memory-evidence-intake-activation-release-manifest.md"
       - "scripts/verify_learning_intelligence_contract.py"
       - "scripts/verify_visible_creation_learning_evidence.py"
       - "scripts/check_memory_evidence_intake.mjs"
@@ -18,7 +21,10 @@ on:
       - main
     paths:
       - "supabase/functions/pandora-projectos-learning/**"
+      - "supabase/functions/pandora-projectos-bridge/index.ts"
       - "docs/capabilities/evidence/LEARNING_INTELLIGENCE_CONTRACT_2026-09-01.md"
+      - "docs/capabilities/evidence/VISIBLE_CREATION_MEMORY_EVIDENCE_CONTRACT_2026-09-02.md"
+      - "recovery/evidence/memory-evidence-intake-activation-release-manifest.md"
       - "scripts/verify_learning_intelligence_contract.py"
       - "scripts/verify_visible_creation_learning_evidence.py"
       - "scripts/check_memory_evidence_intake.mjs"

@@ -1,0 +1,250 @@
+{
+  "schema_version": 1,
+  "base_commit": "e4b3234947ccff4a02c9c1c296417e4cb46e1739",
+  "candidate_status": "implemented_tested_local",
+  "manifest_sha256": "d83030011d21bc8f60a08f55b45e0e923bc223e7ab1438dbc9dd8448aeeb2878",
+  "files": [
+    {
+      "path": ".github/workflows/learning-intelligence-contract.yml",
+      "bytes": 4705,
+      "sha256": "2959d098313f4dafa42ec02dae604c777debed17c2cab6d61ef8d7ed230b5b45",
+      "base_sha256": "0d1ce647968cf8038f23165af00aa9a1754b7769b5687c64e7acf2258c36cdb3"
+    },
+    {
+      "path": ".github/workflows/memory-evidence-intake.yml",
+      "bytes": 4958,
+      "sha256": "eab9c8965520b806278f0743aeea8f96a17bef15cc65e5188446cf2e6fb1fe31",
+      "base_sha256": "91bba5ffd9e680e3d6806c47076094c47889887c7d82b91c952e7c5b858546ca"
+    },
+    {
+      "path": ".github/workflows/web-recovery-build.yml",
+      "bytes": 2258,
+      "sha256": "adb14d626c96e3727610d45a58a61fb60731cc4d1bee1f63ffeaecbda13a62e1",
+      "base_sha256": "5ea64158e02ddde6c0674da6422ab4bf338997f986b05af9c02ce95b63894a8b"
+    },
+    {
+      "path": ".gitignore",
+      "bytes": 78,
+      "sha256": "674f8cade8e4b78a594a2c19ddfb58e7f2825b5782bd6078b94b811d0c0785bc",
+      "base_sha256": "78a4cfce804520ff3adf0635f42f73eabce23192f66d616b84c5150dbfd93859"
+    },
+    {
+      "path": "app/api/mcp/route.ts",
+      "bytes": 6629,
+      "sha256": "e3b6588a4e4f778b1db9915583c81e8c6fe5f3dbaa7b19cacd07baafbe0481c0",
+      "base_sha256": "281fc3cebb09932f78c04ad61b0eb15e341b222c4f520e150c75525b12c589e2"
+    },
+    {
+      "path": "app/api/pandora/memory/evidence-candidates/route.ts",
+      "bytes": 1370,
+      "sha256": "00e6f006c8f4b83ba2da895030f352edb58dece5a9b512ad1a28f34e5426d758",
+      "base_sha256": "10fbcf592cacff22b00366c91a2edc9f164d7cd58677bf84c4f3fe32081d3b84"
+    },
+    {
+      "path": "app/api/pandora/memory/search/route.ts",
+      "bytes": 1497,
+      "sha256": "9d59520debff1db873c860f57aafebd114f31a4c3e07ebed2998cde888f398b0",
+      "base_sha256": "69b20526a7939f1481af7e6d3737c2b816a228dd4d73dcaf05b806bdbc333b04"
+    },
+    {
+      "path": "app/api/projectos/memory/evidence-candidates/route.ts",
+      "bytes": 1377,
+      "sha256": "b51af20b58c7e911f1752fd075a7886ec3545ab424de51a5b512c255be043523",
+      "base_sha256": "d6401fefa5516d51e849cb5b3d1676937e6663ab73e016f3fdbe5964677c23a4"
+    },
+    {
+      "path": "app/api/projectos/memory/search/route.ts",
+      "bytes": 1447,
+      "sha256": "50dc11ba413ac72c11ab3b3ab96a648228ca11fbf534e4147fcf28de16df0396",
+      "base_sha256": "98bcbc64df5490601261610e70550b72f343954e5f2d271c20295bdbcde432ff"
+    },
+    {
+      "path": "app/auth/confirm/route.ts",
+      "bytes": 1799,
+      "sha256": "19a392073e863e24abc3fecaee37214d599e5d2d6c7bfb292005391cfe5f476d",
+      "base_sha256": "ff0b4eea87dc375352e723dc0ef2cc7aed2eeb778532bf8a4a59560f467878c5"
+    },
+    {
+      "path": "app/auth/login/page.tsx",
+      "bytes": 5354,
+      "sha256": "4cde433975984d27906b37862df5c7710a6262289e1354e90e99dd707dc4132a",
+      "base_sha256": "91314ba064d56d8aeb385606d7be937eefbdc01687e80a8d1dc530622a88b4a2"
+    },
+    {
+      "path": "app/globals.css",
+      "bytes": 8434,
+      "sha256": "1ca87b3eff9ba762fae4d65ddf65df781f48aa543f113649eb892e02d049c327",
+      "base_sha256": "a1dd13dbfacc83df54ce007327fb6741a3d6f6bf987f6861686ec0415cbc5c3d"
+    },
+    {
+      "path": "app/oauth/consent/page.tsx",
+      "bytes": 7576,
+      "sha256": "529714f67dd2d4ee42b599ddfb22c0e1a5390dff027783548618b343ad1dd046",
+      "base_sha256": "5e92aa22a3532a297935b1e0342bfd714d22cc35112805872f2a5180668d3761"
+    },
+    {
+      "path": "app/page.tsx",
+      "bytes": 714,
+      "sha256": "031adb1ee899a5b283967d7c80d91e968818827fa879982b58f1718d06a0452d",
+      "base_sha256": "918dd00313c9ae85101c35e35bc000709dafbef745b45f93bd90061e2a0b7c16"
+    },
+    {
+      "path": "components/access-arrow.tsx",
+      "bytes": 387,
+      "sha256": "899e30fdc069a7b0a3c1e6bb20da0f594f33a4ecb053fb8afc936f8f30076987",
+      "base_sha256": null
+    },
+    {
+      "path": "components/owner-access-shell.tsx",
+      "bytes": 1509,
+      "sha256": "01158a56b2026d71ad8e4479284b978e9d379e3193449b4d798cf9d87bc4d44e",
+      "base_sha256": null
+    },
+    {
+      "path": "components/owner-account.tsx",
+      "bytes": 5018,
+      "sha256": "d916adfea06fc6ec997ec6bfbca1d01620f663aaa6d13023838872ed86e4b127",
+      "base_sha256": null
+    },
+    {
+      "path": "components/use-owner-client.ts",
+      "bytes": 339,
+      "sha256": "d8910ea704c91e0533cd020b869b3fab061ad7114adc52d8ea2e55820f409c03",
+      "base_sha256": null
+    },
+    {
+      "path": "lib/auth/owner-access.ts",
+      "bytes": 6145,
+      "sha256": "dbe4975b2812d3b12bf0cef03425a1b131ec59ed6dfb8d0c2c543f1ded162774",
+      "base_sha256": null
+    },
+    {
+      "path": "lib/auth/safe-destination.ts",
+      "bytes": 819,
+      "sha256": "cafa1a212ac6574dbdc490142dad388fe51289639c2874644d1b2d4322f759ed",
+      "base_sha256": null
+    },
+    {
+      "path": "lib/http/bounded-transport.ts",
+      "bytes": 7177,
+      "sha256": "9e7a44d53cf25be67f5cc1af8b74d5990b3247b45ad0482bbe54ebb9a09c71e5",
+      "base_sha256": null
+    },
+    {
+      "path": "lib/services/pandora-memory-bridge-client.ts",
+      "bytes": 7644,
+      "sha256": "93c37fff29a77927dcef8bb509236890b6ddb887d1655b9f6566c727182daac6",
+      "base_sha256": "f33934226c1d0f87ac23cd98f2e6f5a066216c8e414bbb079735b1fe317cf18c"
+    },
+    {
+      "path": "lib/services/projectos-memory-bridge-client.ts",
+      "bytes": 6953,
+      "sha256": "8a710efbaf5137182065710396bf325ec3e103494a6c6d0a5dba42cf88175810",
+      "base_sha256": "dbab16cfeb98035807eb3d676c40a045eab00f9cf425e3a5d47f7c8f1205dda3"
+    },
+    {
+      "path": "next-env.d.ts",
+      "bytes": 288,
+      "sha256": "1862ac4bbbc5192d4bf562161df66ea547ed3e67173100656ab606ae9797db2b",
+      "base_sha256": "e2ff6b5b6359ab53ab37b2ff8265b175da6209961e71ea70c3ddeb540fec6e91"
+    },
+    {
+      "path": "ops/memory-cutover/tokyo/functions/pandora-memory-search/handler.ts",
+      "bytes": 30848,
+      "sha256": "b29bf010ec1ad7c6a43da0cdbdf548a3b4b92d84801106c3e3028448a67ef28e",
+      "base_sha256": "52dfb5c9c8b0532481230a4bf39bfc1cb9a4a1f8dbcb9737babb90485e1b6fdf"
+    },
+    {
+      "path": "ops/memory-cutover/tokyo/functions/pandora-memory-search/retrieval-query.ts",
+      "bytes": 6156,
+      "sha256": "4efec57c18ee62e0fa5859739e7c1e1a3864fc10f53a46dcf9c9fa64cf4d75ba",
+      "base_sha256": null
+    },
+    {
+      "path": "package-lock.json",
+      "bytes": 40170,
+      "sha256": "081d5804e6786d0e5f7a046454a4da5972dde948d79d3021a8048d11baeeff13",
+      "base_sha256": "e9e9dbf45ef7cbe8c9177a12ee0a4fb3a321647b5fbe99b85968bb84f69649e2"
+    },
+    {
+      "path": "package.json",
+      "bytes": 1215,
+      "sha256": "489b49c7262a1580747f8fefadfddea06c06b962f8e61c8fb58fa536d7aaba0f",
+      "base_sha256": "809a5589ebde0b1331b145a94b29cd3f1ee3d17174134e19f14445557e4b368d"
+    },
+    {
+      "path": "scripts/check_no_literal_secrets.sh",
+      "bytes": 2000,
+      "sha256": "2b961d5a15a73e00d705e82bde6251937787130ecd13d4cb81ba972e477d219b",
+      "base_sha256": "36d06d3a3c1cfbb4dd67f65d855c004b4bdb7dcf1784614a25f8d5c8985a8977"
+    },
+    {
+      "path": "scripts/test_memory_evidence_intake_behavior.mjs",
+      "bytes": 28166,
+      "sha256": "9ca584ef3dabe0e87dd43c8dd9cdf66e0467e8ca977edd271fafe9eb14779eff",
+      "base_sha256": "70289412b68c1a59447c33430fd481b61205a42cdaa0a437ba5027050979e792"
+    },
+    {
+      "path": "supabase/functions/pandora-memory-search/handler.ts",
+      "bytes": 30848,
+      "sha256": "b29bf010ec1ad7c6a43da0cdbdf548a3b4b92d84801106c3e3028448a67ef28e",
+      "base_sha256": "52dfb5c9c8b0532481230a4bf39bfc1cb9a4a1f8dbcb9737babb90485e1b6fdf"
+    },
+    {
+      "path": "supabase/functions/pandora-memory-search/retrieval-query.ts",
+      "bytes": 6156,
+      "sha256": "4efec57c18ee62e0fa5859739e7c1e1a3864fc10f53a46dcf9c9fa64cf4d75ba",
+      "base_sha256": null
+    },
+    {
+      "path": "tests/auth-confirm-route.test.mjs",
+      "bytes": 4016,
+      "sha256": "cc3647e5d0e96587e4dfc03a5074babce7670d3295103b38606efbeb1cc94a1b",
+      "base_sha256": null
+    },
+    {
+      "path": "tests/browser/owner-access.browser.mjs",
+      "bytes": 13856,
+      "sha256": "5d5d79955d64cd2b977fdc7d6d76550cf20e5dfa5169fe628f7278a2a80ecc4b",
+      "base_sha256": null
+    },
+    {
+      "path": "tests/memory-proposed-readback.test.mjs",
+      "bytes": 17940,
+      "sha256": "0aa79dff796b257f2767d7cae36db9a5c431ed6cc3945c7f357fa9ffeb4e4dc8",
+      "base_sha256": "5e5f2fb37135248c082975deffc7a9bc0d18abfed7a13093bfc66fa7a848a3c7"
+    },
+    {
+      "path": "tests/memory-retrieval-query.test.mjs",
+      "bytes": 13435,
+      "sha256": "7a330fa19c32dfb6ebd3bc7f33f099323c870311e8af9b68adbbf14b494d8a3e",
+      "base_sha256": null
+    },
+    {
+      "path": "tests/memory-web-transport.test.mjs",
+      "bytes": 24818,
+      "sha256": "b6c3c7e54a4bd26bd29c24cd14fbcd5b644f9b91a51cc96db71e7a88c83c883e",
+      "base_sha256": null
+    },
+    {
+      "path": "tests/owner-access-destination.test.mjs",
+      "bytes": 1786,
+      "sha256": "76a33990ecc665518c12b57b1aaae559e50afae400fd4af6323aa3d83e18a29e",
+      "base_sha256": null
+    },
+    {
+      "path": "tests/owner-access.test.mjs",
+      "bytes": 7899,
+      "sha256": "daf9567ac7c790707bb8f72490c5aa2c10c7259433cdf284d2c9e7298191ef2e",
+      "base_sha256": null
+    },
+    {
+      "path": "tsconfig.json",
+      "bytes": 797,
+      "sha256": "dcea8617b6c114c4980af5c8c0306bc655d4640a78d87910bdac8f48a4d2fff4",
+      "base_sha256": "1d1f614fa15c4a47f2fa2d56f04df6cd33353e95f219765d1ba328678ae82975"
+    }
+  ],
+  "rollback": "Revert the isolated upgrade commits. No database migration, production activation, project grant or provider target change is included.",
+  "manifest_hash_basis": "SHA-256 of UTF-8 compact JSON serialization of the files array, retaining key order and sorted paths."
+}
