@@ -92,6 +92,27 @@ test("opt-in search returns pending evidence separately, without promoting any a
   assert.equal(client.calls[0].projectId, projectId);
 });
 
+test("documented context is recalled only at documented proof and remains separate from canonical results", async () => {
+  const documented = { ...raw, evidence_kind: "documented_context" };
+  const rows = sanitizeProposedRows([documented], input);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].evidence_kind, "documented_context");
+  assert.equal(rows[0].proof_stage, "documented");
+  for (const proof_stage of ["implemented", "tested", "deployed", "production_verified"]) {
+    assert.deepEqual(sanitizeProposedRows([{ ...documented, proof_stage }], input), []);
+  }
+  const response = await searchMemory(body({ include_proposed: true }), principal, fakeClient({ rows }));
+  assert.equal(response.status, 200);
+  const result = await response.json();
+  assert.equal(result.proposed_records[0].evidence_kind, "documented_context");
+  assert.equal(result.proposed_records[0].status, "pending_review");
+  assert.equal(result.proposed_records[0].approved, false);
+  assert.equal(result.proposed_records[0].canonical, false);
+  assert.deepEqual(result.canonical_records, []);
+  assert.deepEqual(result.approved_memory_item_ids, []);
+  assert.equal(result.approved_record_count, 0);
+});
+
 test("proposed read requires a proposal grant, and invalid opt-in values do not widen access", async () => {
   for (const include_proposed of ["true", 1, null]) {
     const client = fakeClient();
@@ -126,7 +147,9 @@ test("candidate isolation rejects other users, namespaces, projects, sources and
     { should_capture: false }, { stale_status: "stale" }, { sensitivity: "private" },
     { evidence_kind: "unknown" }, { proof_stage: "production_verified" },
   ];
-  for (const patch of mutations) assert.deepEqual(sanitizeProposedRows([{ ...raw, ...patch }], input), [], JSON.stringify(patch));
+  for (const evidence_kind of ["owner_instruction", "documented_context"]) {
+    for (const patch of mutations) assert.deepEqual(sanitizeProposedRows([{ ...raw, evidence_kind, ...patch }], input), [], JSON.stringify(patch));
+  }
   assert.deepEqual(sanitizeProposedRows([raw], { ...input, terms: ["unmatched"] }), []);
   assert.equal(sanitizeProposedRows([raw, raw], input).length, 1);
 });
