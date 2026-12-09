@@ -44,3 +44,37 @@ The existing Visible Creation taxonomy, metadata-only privacy boundary, project/
 ## Authenticated marker correction for PR #126 — 2026-09-29
 
 The learning handler now rejects inconsistent growth markers after HMAC verification so a growth event cannot fall back into generic or Visible Creation intake. The corrected learning-handler raw SHA-256 is `f9aad93caab86e216bb9cd94406d77cd9345db6b4b3cb7d50c810f5a2790669b`; Git blob `ba1b614d146f5f8535aac0b1963255e23a0ecbb6`. The valid Visible Creation route and its existing checks are unchanged. These updated source bindings supersede only the prior handler binding, without changing historical release or deployment evidence.
+
+## Source-only binding correction for PR #156 — 2026-12-09
+
+The dated source and release claims above remain historical evidence. This
+correction binds the current source candidate; it does not change the recorded
+September provider baseline, authorize activation or promotion, or establish
+deployment/runtime parity.
+
+Current main `e4b3234947ccff4a02c9c1c296417e4cb46e1739` and the initial PR #156
+candidate `6f1c0358fb7026518209b31d6641b94b2d8245e0` contain identical bridge and
+learning-handler bytes:
+
+| Source | Git blob | Raw SHA-256 |
+| --- | --- | --- |
+| `supabase/functions/pandora-projectos-bridge/index.ts` | `ffecf207d6cf345729f79313e7b9212c188545b0` | `3ff6eecd64ca752d1f97b7884a8d2ff479b67c21b1b63bbf2107616405800125` |
+| `supabase/functions/pandora-projectos-learning/index.ts` | `ba1b614d146f5f8535aac0b1963255e23a0ecbb6` | `f9aad93caab86e216bb9cd94406d77cd9345db6b4b3cb7d50c810f5a2790669b` |
+
+PR #153, commit `f2be158b5456af5a49d677864b6a3ca86979cafc`, added the bridge's
+documented owner-instruction intake and already updated the candidate bridge
+digest in `recovery/evidence/memory-evidence-intake-activation-release-manifest.md`.
+This evidence document had retained only older bridge digests. The unchanged
+Visible Creation verifier therefore failed its exact-byte binding assertion on
+both main and the initial PR #156 candidate.
+
+Owner instructions are a separate documented-evidence kind; the five Visible
+Creation lifecycle kinds and their proof requirements remain present. The learning
+handler is unchanged from the authenticated-marker correction above. Existing
+project/grant authorization, metadata-only lifecycle persistence and pending-review
+requirements remain the source contract. This correction changes no runtime
+source, verifier assertion, project identity, permission or approval rule.
+
+These digests supersede only the earlier bindings for current-source validation.
+Exact-candidate CI and fresh provider/readback evidence remain required for any
+later release or live-behavior claim.

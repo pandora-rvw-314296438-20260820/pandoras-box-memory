@@ -36,7 +36,9 @@ export async function POST(request: NextRequest) {
   // Check credential presence before consuming a potentially unbounded body.
   // The upstream boundary still verifies identity, scope and project grants.
   if (!workloadToken(request)) {
-    return NextResponse.json({ ok: false, error: "unauthorized" }, { status: 401 });
+    return NextResponse.json({ ok: false, error: "unauthorized" }, {
+      status: 401,
+    });
   }
   let body: Record<string, unknown>;
   try {

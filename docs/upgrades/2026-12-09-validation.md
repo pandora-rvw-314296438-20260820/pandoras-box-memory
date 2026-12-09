@@ -100,10 +100,49 @@ errors are treated as uncertain delivery and are not automatically repeated.
 This review is useful additional evidence. **It is not a different-vendor release
 approval.**
 
+## Hosted validation and integration corrections
+
+The first published candidate was
+`6f1c0358fb7026518209b31d6641b94b2d8245e0` in draft PR #156. Its
+[recovery web workflow](https://github.com/pandora-rvw-314296438-20260820/pandoras-box-memory/actions/runs/48246849437)
+passed on GitHub, including the full Node suite, dependency audit, typecheck,
+production build and desktop/mobile browser fixture journeys. The existing
+disposable-PostgreSQL jobs for task-aware retrieval, verified learning and learning
+scope integrity also reported success. Those disposable jobs are not live-provider
+or production-data proof.
+
+Hosted checks identified three integration issues, corrected without weakening a
+verifier or authority boundary:
+
+1. The compatibility search route needed the pinned Deno formatter's multiline
+   response form. The initial candidate reproduced the failure while the base
+   passed. The formatter-only correction passes both affected formatting checks,
+   web typechecking, project-scope verification and all 57 affected transport and
+   retrieval tests. The skipped hosted Edge typechecks must pass on the revised
+   candidate; local JSR downloads were blocked with HTTP 403.
+2. The new source manifest originally lived outside the capability gate's evidence
+   paths. It now lives at
+   `docs/capabilities/evidence/MEMORY_UPGRADE_SOURCE_2026-12-09.json`, with exact
+   per-file hashes for the runtime, test and configuration changes. The existing
+   registry validator and all fourteen rejection self-tests pass unchanged.
+3. The Visible Creation evidence document retained an obsolete bridge digest.
+   The same assertion failed on unmodified base main, whose bridge and learning
+   source are identical to this candidate. A dated source-only binding correction
+   preserves prior release claims, and the learning workflow now watches all three
+   previously omitted verifier inputs. Learning, Visible Creation, project-scope,
+   provider-learning and secret gates pass locally. Workflow job logic, permissions
+   and exact-source checkout controls are unchanged.
+
+The final revised commit and its hosted check results are recorded in PR #156.
+This document does not transfer the first candidate's successful checks to a later
+commit or claim that a pending check passed. GitHub also reported an automatic
+Vercel preview deployment for the first candidate; that status does not establish
+real-account authorization, provider parity or production behavior.
+
 ## Proof not claimed
 
 - Fresh hosted database/migration parity, live RLS or concurrent transaction tests.
-- A new preview or production deployment tied to this candidate.
+- An independently authenticated preview journey or a production deployment.
 - Real-account authentication or OIDC positive/negative runtime journeys.
 - A full owner search/review/correction workspace; current browser access and machine
   retrieval are separate authorization contracts.
