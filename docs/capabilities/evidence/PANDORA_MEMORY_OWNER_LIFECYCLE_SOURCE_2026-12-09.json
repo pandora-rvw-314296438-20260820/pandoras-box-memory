@@ -1,0 +1,355 @@
+{
+  "schema_version": 1,
+  "record_type": "pandora_memory_owner_lifecycle_source_authority_evidence",
+  "observed_at": "2026-12-09T20:42:48+08:00",
+  "repository": "pandora-rvw-314296438-20260820/pandoras-box-memory",
+  "pull_request": 157,
+  "base_sha": "5cbef1b9ac05e585d9054528222187b93b037d7a",
+  "published_source_head_before_ci_repairs": "97f2f23179ca7a7facbd21e0abafdc4e307fbb58",
+  "published_source_tree_before_ci_repairs": "c3bdd335f509cc85e51043bd769102242697a2f0",
+  "equivalent_local_source_head": "e5a1bdc8f5d7c793d8a02e8d0181e9cc9cb970f1",
+  "source_authority": {
+    "slug": "pandora-memory-owner-review",
+    "canonical_source_entrypoint": "supabase/functions/pandora-memory-owner-review/index.ts",
+    "deployment_entrypoint": "ops/memory-cutover/tokyo/functions/pandora-memory-owner-review/index.ts",
+    "bundle_parity": "All ten owner-review files are byte-identical between the canonical and Tokyo deployment directories at the recorded source tree.",
+    "supabase_project_ref": "xyefkykwuppbweabvvmk",
+    "database_schema": "pandora_memory_native",
+    "actions": [
+      "read_review_snapshot",
+      "review_candidate",
+      "read_review_receipt"
+    ],
+    "decisions": [
+      "approve",
+      "reject",
+      "needs_clarification"
+    ],
+    "canonical_record_types": [
+      "fact",
+      "outcome"
+    ],
+    "verify_jwt": false,
+    "meaning": "Canonical implementation registration only; this record is not operational approval or live deployment evidence."
+  },
+  "authentication_and_authority": {
+    "runtime_principal": "pandora-mcpmaster-production",
+    "workload_auth": "Signed Vercel OIDC with exact active registered production workload claims and granted namespace/scopes.",
+    "human_verifier": "https://ezevdupejriywcwqaskl.supabase.co/functions/v1/pandora-memory-owner-auth",
+    "human_boundary": "The fixed dedicated Auth authority independently verifies the human bearer and active owner membership. Workload identity or request JSON cannot supply human authority.",
+    "binding_boundary": "An active, unrevoked, unexpired native binding must map verified issuer/subject to the exact Memory user, project, namespace and supported record class, with an authority reference and SHA-256.",
+    "credential_handling": "Built-in runtime credentials stay server-side. The owner bearer is an ephemeral protected header, never a plan argument or stored credential.",
+    "native_executor": "pandora_memory_owner_executor is NOLOGIN, NOINHERIT and NOBYPASSRLS; only postgres receives membership. Its restricted entry points recheck scope and identity inside the transaction.",
+    "machine_canonical_approval_granted": false
+  },
+  "transaction_contract": {
+    "exact_review": "The request binds candidate/review IDs, persisted fingerprint, database snapshot SHA-256, review version, action, reason and idempotency key.",
+    "atomicity": "Canonical append or correction, decision, audit, history and immutable receipt commit together. An audit failure rolls the transaction back.",
+    "correction": "Review rechecks the exact predecessor, scope, class, content hash and lifecycle version under lock. It appends a successor and retains predecessor/history.",
+    "uncertain_transport": "An uncertain dispatched mutation must be reconciled by its immutable receipt; a changed replay fails closed.",
+    "inert_installation": "Installation creates no active human binding and does not widen a project grant. The independent Memory proposal-grant compare-and-swap requires actual decision reference and SHA-256, and leaves can_approve false.",
+    "rollback": "Unused-installation rollback refuses after bindings, audits, receipts or lifecycle use. Used-state recovery retains canonical/history records."
+  },
+  "dependency_pins": {
+    "edge_runtime_types": "jsr:@supabase/functions-js@2.4.5/edge-runtime.d.ts",
+    "postgres": "npm:postgres@3.4.7",
+    "jose": "npm:jose@5.10.0",
+    "provider_ci_deno": "2.4.3",
+    "disposable_postgresql_image": "postgres:17.11",
+    "postgres_test_driver": "psycopg[binary]==3.3.10"
+  },
+  "source_files": {
+    "app/api/pandora/memory/owner-review/route.ts": {
+      "git_blob_sha": "c31ba186c359f0a7d7dfdbe58527bb72fa1689ca",
+      "sha256": "cd92f02fa5b463f761439d1b597557a839740ce0f99dc2ab1c65ce0a50560b3b",
+      "bytes": 1634
+    },
+    "lib/services/pandora-memory-owner-client.ts": {
+      "git_blob_sha": "c1fa3c18845ffb61ff7801a91726cd5afb4eb9a8",
+      "sha256": "346056c5edc2152d340c0c894d7cd9c71047cb44ab1daa082b225db9d07b4434",
+      "bytes": 5236
+    },
+    "ops/memory-cutover/tokyo/functions/pandora-memory-owner-review/bounded-transport.ts": {
+      "git_blob_sha": "4301db996b7f7701437b9b9e37d9d2ea255d80f3",
+      "sha256": "9e7a44d53cf25be67f5cc1af8b74d5990b3247b45ad0482bbe54ebb9a09c71e5",
+      "bytes": 7177
+    },
+    "ops/memory-cutover/tokyo/functions/pandora-memory-owner-review/contract.ts": {
+      "git_blob_sha": "78602ce91c4a1f2dbe5b783576ee0c9ffa7288de",
+      "sha256": "43d49f7f6ccd02f19e601ef7f5c50b3a60b90c273cdbe7abed7f1183916b3606",
+      "bytes": 12930
+    },
+    "ops/memory-cutover/tokyo/functions/pandora-memory-owner-review/deno.json": {
+      "git_blob_sha": "36b319099e198d9a945fc73f6e7dd141e5437ef0",
+      "sha256": "fdb3c1c2fa42a99e05dccbc4d7f659851f0ab7c5ba122849b3a77dba59aa8a8b",
+      "bytes": 59
+    },
+    "ops/memory-cutover/tokyo/functions/pandora-memory-owner-review/handler.ts": {
+      "git_blob_sha": "400062d9d1e5d5067efdedf13c7803f9a63ea696",
+      "sha256": "fee76535b3cbb903349c4d4531415d7399955730a62b393aec31fefda3a61a11",
+      "bytes": 7406
+    },
+    "ops/memory-cutover/tokyo/functions/pandora-memory-owner-review/index.ts": {
+      "git_blob_sha": "e2cfcb258b641569408bdfb0aeba34b400518ffc",
+      "sha256": "45ca37874996860b550a5de8d7fe91e614b56e87b8f29aba8c0a61908a519b6e",
+      "bytes": 274
+    },
+    "ops/memory-cutover/tokyo/functions/pandora-memory-owner-review/native-adapter.ts": {
+      "git_blob_sha": "20ab883db608ec1a9bd5e76482f196941ee23bde",
+      "sha256": "a12081955642dced59189523405bf8bddebf955ff7d01b74d6761a7fceb5b8a8",
+      "bytes": 7161
+    },
+    "ops/memory-cutover/tokyo/functions/pandora-memory-owner-review/native-client.ts": {
+      "git_blob_sha": "d9b890273f1ad2c5bce5f3cbf0cedbefb687199d",
+      "sha256": "82146f5cbb6e54b5fb9d318910d4adc82488c4a366b2cede90bb2b876473419b",
+      "bytes": 515
+    },
+    "ops/memory-cutover/tokyo/functions/pandora-memory-owner-review/owner-auth.ts": {
+      "git_blob_sha": "d6d22980d5ee5131145d3eed845a65764ffe0442",
+      "sha256": "69fc2d5927987df83e17ac0ba5a83e2f6d7948488bf000cac2250f19c2dfdda4",
+      "bytes": 2719
+    },
+    "ops/memory-cutover/tokyo/functions/pandora-memory-owner-review/privacy.ts": {
+      "git_blob_sha": "573ac11ef455e3a0e739d7bb62e9c74ad838f107",
+      "sha256": "826d049c0d9ddf8051a61829820c277c8050af01162499f7c194cefaad3f353b",
+      "bytes": 4299
+    },
+    "ops/memory-cutover/tokyo/functions/pandora-memory-owner-review/workload-auth.ts": {
+      "git_blob_sha": "774849d07dbc67248ae7ee1a16972a68dd29f607",
+      "sha256": "d64036e4f33ca95f24d98dca7425117b6c8f5efadfb3d517fbcd53d4fda55826",
+      "bytes": 5499
+    },
+    "ops/memory-cutover/tokyo/migrations/20261127000100_tokyo_memory_runtime_isolation.sql": {
+      "git_blob_sha": "ea9390fbb124f55cf7c6c2616555e17841bb41dd",
+      "sha256": "e92bb5f3de6cc7f4ba8d2e633dbc140641553541a934b8aa2453060e01716a04",
+      "bytes": 13518
+    },
+    "ops/memory-cutover/tokyo/migrations/20261127000200_tokyo_memory_runtime_for_share_grants.sql": {
+      "git_blob_sha": "da597ad030ce879a9c667eef42376a809b9c51a6",
+      "sha256": "b4bd4d69ffda9ea89d234209ce0011a209296fc89cb1b4e1bc6a002597e65cdd",
+      "bytes": 521
+    },
+    "ops/memory-cutover/tokyo/migrations/20261209000100_plugin_owner_lifecycle.preflight.sql": {
+      "git_blob_sha": "600216aa8fdfd680d10aaed4061982f8a287d99e",
+      "sha256": "b59028ed99d19df10d12e37d704dcfabacdcffe71b6133b1e7244452d44fca76",
+      "bytes": 2937
+    },
+    "ops/memory-cutover/tokyo/migrations/20261209000100_plugin_owner_lifecycle.rollback.sql": {
+      "git_blob_sha": "76e21312c03f97bc0bd43c87b2ab66d5a6772043",
+      "sha256": "f0363fe1921bc1e03c14da02a8b5e8089bc3279c2dca90a8c976bd07ef1595f0",
+      "bytes": 3014
+    },
+    "ops/memory-cutover/tokyo/migrations/20261209000100_plugin_owner_lifecycle.sql": {
+      "git_blob_sha": "3140e53c42229fb646b03b14d341632b949c6719",
+      "sha256": "8631247c22101064fc04ae841bf053a12c74f8558512c0fbc177c03dd89f7d57",
+      "bytes": 39317
+    },
+    "ops/memory-cutover/tokyo/migrations/20261209000200_plugin_memory_proposal_grant.rollback.sql": {
+      "git_blob_sha": "2fe6f9337cddddc0429331496248f668b397e6a0",
+      "sha256": "f009d10d51704a2aed590d19f7a0947b2b388e995e8db9a6f8bd147b195bf1f6",
+      "bytes": 1971
+    },
+    "ops/memory-cutover/tokyo/migrations/20261209000200_plugin_memory_proposal_grant.sql": {
+      "git_blob_sha": "0281cc0834cbdc74585192d909dd6ec1bac61dc2",
+      "sha256": "b5120eddf31d4d1f17a2a876087ab57dd8f1bbe4e874e64e04fddbb488ee05ef",
+      "bytes": 3779
+    },
+    "scripts/test_plugin_owner_lifecycle.py": {
+      "git_blob_sha": "82dea5fc37d0733756d515a298bb22cf661f606e",
+      "sha256": "482ed032371ebd6f9985aa73b4a58d6bdd05b9a8be534d10a987c8440b1e7afa",
+      "bytes": 44194
+    },
+    "supabase/config.toml": {
+      "git_blob_sha": "045b6438ade13a59bb7e32320c19810aac8a8fc9",
+      "sha256": "067edb4814b75d3015d13a562497cad92f362e7b8e3a213ba890d9dc7cf98b23",
+      "bytes": 411
+    },
+    "supabase/functions/pandora-memory-owner-review/bounded-transport.ts": {
+      "git_blob_sha": "4301db996b7f7701437b9b9e37d9d2ea255d80f3",
+      "sha256": "9e7a44d53cf25be67f5cc1af8b74d5990b3247b45ad0482bbe54ebb9a09c71e5",
+      "bytes": 7177
+    },
+    "supabase/functions/pandora-memory-owner-review/contract.ts": {
+      "git_blob_sha": "78602ce91c4a1f2dbe5b783576ee0c9ffa7288de",
+      "sha256": "43d49f7f6ccd02f19e601ef7f5c50b3a60b90c273cdbe7abed7f1183916b3606",
+      "bytes": 12930
+    },
+    "supabase/functions/pandora-memory-owner-review/deno.json": {
+      "git_blob_sha": "36b319099e198d9a945fc73f6e7dd141e5437ef0",
+      "sha256": "fdb3c1c2fa42a99e05dccbc4d7f659851f0ab7c5ba122849b3a77dba59aa8a8b",
+      "bytes": 59
+    },
+    "supabase/functions/pandora-memory-owner-review/handler.ts": {
+      "git_blob_sha": "400062d9d1e5d5067efdedf13c7803f9a63ea696",
+      "sha256": "fee76535b3cbb903349c4d4531415d7399955730a62b393aec31fefda3a61a11",
+      "bytes": 7406
+    },
+    "supabase/functions/pandora-memory-owner-review/index.ts": {
+      "git_blob_sha": "e2cfcb258b641569408bdfb0aeba34b400518ffc",
+      "sha256": "45ca37874996860b550a5de8d7fe91e614b56e87b8f29aba8c0a61908a519b6e",
+      "bytes": 274
+    },
+    "supabase/functions/pandora-memory-owner-review/native-adapter.ts": {
+      "git_blob_sha": "20ab883db608ec1a9bd5e76482f196941ee23bde",
+      "sha256": "a12081955642dced59189523405bf8bddebf955ff7d01b74d6761a7fceb5b8a8",
+      "bytes": 7161
+    },
+    "supabase/functions/pandora-memory-owner-review/native-client.ts": {
+      "git_blob_sha": "d9b890273f1ad2c5bce5f3cbf0cedbefb687199d",
+      "sha256": "82146f5cbb6e54b5fb9d318910d4adc82488c4a366b2cede90bb2b876473419b",
+      "bytes": 515
+    },
+    "supabase/functions/pandora-memory-owner-review/owner-auth.ts": {
+      "git_blob_sha": "d6d22980d5ee5131145d3eed845a65764ffe0442",
+      "sha256": "69fc2d5927987df83e17ac0ba5a83e2f6d7948488bf000cac2250f19c2dfdda4",
+      "bytes": 2719
+    },
+    "supabase/functions/pandora-memory-owner-review/privacy.ts": {
+      "git_blob_sha": "573ac11ef455e3a0e739d7bb62e9c74ad838f107",
+      "sha256": "826d049c0d9ddf8051a61829820c277c8050af01162499f7c194cefaad3f353b",
+      "bytes": 4299
+    },
+    "supabase/functions/pandora-memory-owner-review/workload-auth.ts": {
+      "git_blob_sha": "774849d07dbc67248ae7ee1a16972a68dd29f607",
+      "sha256": "d64036e4f33ca95f24d98dca7425117b6c8f5efadfb3d517fbcd53d4fda55826",
+      "bytes": 5499
+    },
+    "tests/memory-owner-native-driver.mjs": {
+      "git_blob_sha": "4fcdd5a9c7728ee054db27abfae408c9a69c9513",
+      "sha256": "2eeaf446e81c7c802c38634a39081fc2485466bf4c1064006556c428ef112740",
+      "bytes": 8648
+    },
+    "tests/memory-owner-native-driver.py": {
+      "git_blob_sha": "4af83935502f1a8783079cb3da8a9b999899fd61",
+      "sha256": "ee4608427e0e7728c3bd8ebe4379743392ee9eb2451062a362392468f25a63fc",
+      "bytes": 3783
+    },
+    "tests/memory-plugin-native-reads.py": {
+      "git_blob_sha": "85e8954c133dfb66267c31dc2245b58cef082d84",
+      "sha256": "bbe4d471710ebd8d38ce3a602a492371c58b1fe5d2b353ad8732831fd25b04ba",
+      "bytes": 14089
+    }
+  },
+  "observed_provider_ci": {
+    "head_sha": "97f2f23179ca7a7facbd21e0abafdc4e307fbb58",
+    "observed_at": "2026-12-09T20:35:11+08:00",
+    "owner_lifecycle_workflow_run_id": 48302351093,
+    "strict_tokyo_edge_job": {
+      "job_id": 148297683848,
+      "conclusion": "success",
+      "exact_checkout_verified": true,
+      "checked_entrypoints": [
+        "ops/memory-cutover/tokyo/functions/pandora-memory-owner-review/index.ts",
+        "ops/memory-cutover/tokyo/functions/pandora-memory-evidence/index.ts",
+        "ops/memory-cutover/tokyo/functions/pandora-memory-search/index.ts"
+      ],
+      "url": "https://github.com/pandora-rvw-314296438-20260820/pandoras-box-memory/actions/runs/48302351093/job/148297683848"
+    },
+    "failed_jobs": [
+      {
+        "job_id": 148297683282,
+        "run_id": 48302351093,
+        "name": "postgres-owner-lifecycle",
+        "failure": "The disposable database identity guard rejected the connection before fixture setup. The rejected identity field was not printed.",
+        "diagnosis": "The bridge-network service reports a container-side server address while all three harnesses require server loopback; inferred from the source guard and runner topology."
+      },
+      {
+        "job_id": 148297682654,
+        "run_id": 48302350989,
+        "name": "Validate exact-head evidence registry",
+        "failure": "Tracked source changed without a registry, manifest, evidence, or roadmap update."
+      },
+      {
+        "job_id": 148297683092,
+        "run_id": 48302351170,
+        "name": "Prove Memory hardening readiness",
+        "failure": "Edge authority set changed without lifecycle adjudication: pandora-memory-owner-review absent from canonicalEdgeAuthorities."
+      }
+    ],
+    "release_gate": "Failed at the recorded head; the passing Edge type checks do not override the three failures."
+  },
+  "ci_repairs_in_this_change": {
+    "disposable_postgres": "Replace bridge-network port forwarding with the same pinned image on host networking, explicitly bound to 127.0.0.1:55432. Assert and print only database, actor, address, port and exact server version170011 before any fixture. Remove only the created container and its disposable volume.",
+    "safety_guards": "All three test harnesses remain byte-identical, including DSN, connected-server identity, PostgreSQL-major and empty-baseline checks.",
+    "capability_evidence": "Add this bounded source evidence record; preserve the immutable V2 baseline manifest, registry and rejection checks.",
+    "lifecycle_adjudication": "Register only the new owner-review source authority and exact Tokyo target in hardening evidence; preserve existing authorities and source-only safety boundaries.",
+    "new_candidate_provider_ci": "Not yet run; a future publication must execute all required gates on its own exact head."
+  },
+  "local_validation": {
+    "observed_at": "2026-12-09T20:46:07+08:00",
+    "status": "passed_local_checks_only",
+    "fixture_identity": {
+      "actor": "postgres",
+      "database": "plugin_owner_lifecycle_test",
+      "server_address": "127.0.0.1",
+      "server_port": 55432,
+      "server_version": "17.11",
+      "server_version_num": 170011
+    },
+    "versions": {
+      "postgresql": "17.11",
+      "psycopg": "3.3.10",
+      "postgres_js": "3.4.7",
+      "node": "24.22.3"
+    },
+    "results": {
+      "native_inspection_checks": 26,
+      "owner_lifecycle_tests": 26,
+      "installation_and_grant_checks": 4,
+      "actual_driver_transport_checks": 12,
+      "capability_registry_rejection_self_tests": 14,
+      "hardening_authority_gate": "pass",
+      "literal_secret_gate": "pass",
+      "projectos_exact_scope": "pass",
+      "bridge_url_contract": "pass",
+      "migration_authority_classification": "pass",
+      "growth_memory_contract": "pass",
+      "workflow_yaml_and_shell_syntax": "pass"
+    },
+    "source_integrity": {
+      "strict_tokyo_deno_job_unchanged": true,
+      "all_three_safety_harnesses_unchanged": true,
+      "existing_hardening_authority_and_approval_evidence_preserved": true
+    },
+    "log_fingerprints": {
+      "ci-repair-workflow-identity.log": {
+        "sha256": "c5971289db3fc20bf4e1a66b013d681873493a0cc13926496cac08cf4c14477e",
+        "bytes": 175
+      },
+      "ci-repair-native-reads.log": {
+        "sha256": "07235b7514fb425f1cf7e827422f5043595b9507a169ed1f6b8e4d93b929a685",
+        "bytes": 757
+      },
+      "ci-repair-owner-lifecycle.log": {
+        "sha256": "ccc2f790282412773cb31b7b189b3d2b0752f2bb7507a93c84ff640ab914e691",
+        "bytes": 4853
+      },
+      "ci-repair-native-driver.log": {
+        "sha256": "3426685e0b4628a91a8ed6cd64ff6f32efd45635637100fb29ebc977386332b1",
+        "bytes": 638
+      }
+    },
+    "limitations": [
+      "Local fixture used the cached PostgreSQL17.11 executable bound to loopback; Docker is not installed in this executor.",
+      "GitHub host-network container startup and all required checks for the new candidate remain unproved until provider CI runs.",
+      "Logs are retained in the release working evidence; their digests are local evidence, not GitHub CI attestations.",
+      "Local validation creates only a new disposable synthetic database, stops it, and removes its temporary directory."
+    ]
+  },
+  "truth_boundary": {
+    "source_evidence_only": true,
+    "new_provider_deployment_claimed": false,
+    "new_provider_migration_claimed": false,
+    "production_binding_or_grant_activation_claimed": false,
+    "authenticated_production_round_trip_claimed": false,
+    "source_registration_grants_operational_approval": false,
+    "note": "Current owner release authorization is handled separately. Neither an earlier approval nor a CI success substitutes for exact target checks, actual scoped owner decisions, activated bindings and authenticated live acceptance."
+  },
+  "pending_release_proof": [
+    "All required checks succeed for the final published candidate head.",
+    "Fresh exact-account Tokyo and dedicated Auth readback.",
+    "Exact reviewed migrations and Edge/web/gateway deployments with source parity.",
+    "Actual authority record, any scoped proposal-grant delta and each project-specific human binding.",
+    "Authenticated save, exact inspection/review, receipt reconciliation, fresh recall and correction with negative scope/replay cases."
+  ]
+}

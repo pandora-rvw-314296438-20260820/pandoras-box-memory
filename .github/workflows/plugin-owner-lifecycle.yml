@@ -73,20 +73,6 @@ jobs:
     timeout-minutes: 10
     env:
       EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-    services:
-      postgres:
-        image: postgres:17.11
-        env:
-          POSTGRES_USER: postgres
-          POSTGRES_DB: plugin_owner_lifecycle_test
-          # Disposable loopback CI fixture; never a provider credential.
-          POSTGRES_PASSWORD: plugin_owner_fixture_only
-        ports: ['5432:5432']
-        options: >-
-          --health-cmd pg_isready
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
     steps:
       - name: Check out exact source
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
@@ -95,8 +81,72 @@ jobs:
           persist-credentials: false
       - name: Verify exact source checkout
         run: test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+      # A bridge-network service reports its container address through
+      # inet_server_addr(), even when the client uses a published loopback port.
+      # Keep every harness's server-loopback guard by binding the actual server
+      # to loopback on the runner's network. This database is disposable only.
+      - name: Start loopback-only PostgreSQL 17.11 fixture
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_DB: plugin_owner_lifecycle_test
+          POSTGRES_PASSWORD: plugin_owner_fixture_only
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import socket
+          with socket.socket() as listener:
+              listener.bind(('127.0.0.1', 55432))
+          PY
+          docker run --detach \
+            --cidfile "$RUNNER_TEMP/pandora-owner-fixture.cid" \
+            --network host \
+            --env POSTGRES_USER --env POSTGRES_DB --env POSTGRES_PASSWORD \
+            postgres:17.11 postgres -c listen_addresses=127.0.0.1 -c port=55432
+          container_id="$(cat "$RUNNER_TEMP/pandora-owner-fixture.cid")"
+          for attempt in $(seq 1 30); do
+            if [[ "$(docker inspect --format '{{.State.Running}}' "$container_id")" != true ]]; then
+              docker logs --tail 40 "$container_id"
+              exit 1
+            fi
+            if docker exec "$container_id" pg_isready \
+              --host=127.0.0.1 --port=55432 --username=postgres \
+              --dbname=plugin_owner_lifecycle_test; then
+              exit 0
+            fi
+            sleep 1
+          done
+          docker logs --tail 40 "$container_id"
+          exit 1
       - name: Install pinned PostgreSQL test driver
         run: python3 -m pip install 'psycopg[binary]==3.3.10'
+      - name: Verify and record exact disposable database identity
+        env:
+          PGPASSWORD: plugin_owner_fixture_only
+          MEMORY_NATIVE_READ_TEST_DSN: host=127.0.0.1 port=55432 user=postgres dbname=plugin_owner_lifecycle_test
+        run: |
+          python3 - <<'PY'
+          import ipaddress
+          import json
+          import os
+          import psycopg
+          from psycopg.rows import dict_row
+
+          with psycopg.connect(os.environ['MEMORY_NATIVE_READ_TEST_DSN'],
+                               connect_timeout=5, row_factory=dict_row) as connection:
+              identity = connection.execute(
+                  "SELECT current_database() AS database, current_user AS actor, "
+                  "host(inet_server_addr()) AS server_address, inet_server_port() AS server_port, "
+                  "current_setting('server_version') AS server_version, "
+                  "current_setting('server_version_num')::integer AS server_version_num"
+              ).fetchone()
+          print(json.dumps(identity, sort_keys=True))
+          if (identity['database'] != 'plugin_owner_lifecycle_test'
+                  or identity['actor'] != 'postgres'
+                  or not ipaddress.ip_address(identity['server_address']).is_loopback
+                  or identity['server_port'] != 55432
+                  or identity['server_version_num'] != 170011):
+              raise RuntimeError('Exact loopback PostgreSQL 17.11 fixture required')
+          PY
       - name: Set up Node 24 for actual source query extraction
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
@@ -106,15 +156,21 @@ jobs:
       - name: Prove exact native reads and correction target isolation
         env:
           PGPASSWORD: plugin_owner_fixture_only
-          MEMORY_NATIVE_READ_TEST_DSN: host=127.0.0.1 port=5432 user=postgres dbname=plugin_owner_lifecycle_test
+          MEMORY_NATIVE_READ_TEST_DSN: host=127.0.0.1 port=55432 user=postgres dbname=plugin_owner_lifecycle_test
         run: python3 tests/memory-plugin-native-reads.py
       - name: Prove owner identity, atomic review, replay and correction races
         env:
           PGPASSWORD: plugin_owner_fixture_only
-        run: python3 scripts/test_plugin_owner_lifecycle.py --dsn 'host=127.0.0.1 port=5432 user=postgres dbname=plugin_owner_lifecycle_test'
+        run: python3 scripts/test_plugin_owner_lifecycle.py --dsn 'host=127.0.0.1 port=55432 user=postgres dbname=plugin_owner_lifecycle_test'
       - name: Install exact Edge PostgreSQL driver in disposable test directory
         run: npm install --prefix "$RUNNER_TEMP/pandora-owner-driver-test" --no-save --ignore-scripts --no-package-lock --no-audit --no-fund postgres@3.4.7
       - name: Prove actual owner transport and driver commit boundaries
         env:
           PGPASSWORD: plugin_owner_fixture_only
-        run: PANDORA_POSTGRES_TEST_DIR="$RUNNER_TEMP/pandora-owner-driver-test/node_modules/postgres" python3 tests/memory-owner-native-driver.py --dsn 'host=127.0.0.1 port=5432 user=postgres dbname=plugin_owner_lifecycle_test'
+        run: PANDORA_POSTGRES_TEST_DIR="$RUNNER_TEMP/pandora-owner-driver-test/node_modules/postgres" python3 tests/memory-owner-native-driver.py --dsn 'host=127.0.0.1 port=55432 user=postgres dbname=plugin_owner_lifecycle_test'
+      - name: Remove only the disposable fixture container and volume
+        if: always()
+        run: |
+          if [[ -s "$RUNNER_TEMP/pandora-owner-fixture.cid" ]]; then
+            docker rm --force --volumes "$(cat "$RUNNER_TEMP/pandora-owner-fixture.cid")"
+          fi
